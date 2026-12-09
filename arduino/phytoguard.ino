@@ -39,6 +39,13 @@ unsigned long pumpStartTime = 0;
 unsigned long lastPumpStopTime = 0;
 bool hasWatered = false;
 
+// Fire response state. A continuous LOW signal must last 5 seconds.
+const unsigned long FIRE_CONFIRMATION_MS = 5000UL;
+const unsigned long FIRE_PUMP_RESTART_DELAY_MS = 1000UL;
+unsigned long fireDetectedSince = 0;
+unsigned long lastFirePumpStopTime = 0;
+bool fireConfirmed = false;
+
 // ---------------- SERIAL COMMAND BUFFER ----------------
 char commandBuffer[40];
 byte commandIndex = 0;
@@ -102,6 +109,16 @@ void startPump(unsigned long durationMs, bool automatic) {
   pumpStartTime = millis();
   pumpRunning = true;
   printPumpStatus(automatic ? "AUTO_ON" : "ON");
+}
+
+void startFirePumpPulse() {
+  // Fire response is allowed in collection mode. Normal plant-care
+  // watering remains restricted to PLANT_CARE mode.
+  if (!PUMP_CONNECTED || pumpRunning) return;
+  digitalWrite(RELAY_PIN, RELAY_ON);
+  pumpStartTime = millis();
+  pumpRunning = true;
+  printPumpStatus("FIRE_AUTO_ON");
 }
 
 void setMode(const char *requestedMode) {
@@ -199,9 +216,44 @@ void setup() {
 void loop() {
   readCommands();
 
+  // Read the fire input continuously, independently of the slower
+  // dashboard sensor-reporting interval.
+  int liveFireSignal = digitalRead(FIRE_SENSOR_PIN); // LOW = triggered
+  digitalWrite(BUZZER_PIN, liveFireSignal == 0 ? HIGH : LOW);
+
+  if (liveFireSignal == 0) {
+    if (fireDetectedSince == 0) {
+      fireDetectedSince = millis();
+    }
+
+    if (!fireConfirmed &&
+        (unsigned long)(millis() - fireDetectedSince) >= FIRE_CONFIRMATION_MS) {
+      fireConfirmed = true;
+      Serial.println("{\"type\":\"fire\",\"status\":\"CONFIRMED\"}");
+    }
+
+    // Run bounded 3-second pulses, with a short pause between pulses.
+    // The sensor is rechecked continuously; clearing the signal stops the pump.
+    if (fireConfirmed && !pumpRunning && PUMP_CONNECTED &&
+        (unsigned long)(millis() - lastFirePumpStopTime) >= FIRE_PUMP_RESTART_DELAY_MS) {
+      startFirePumpPulse();
+    }
+  } else {
+    fireDetectedSince = 0;
+    if (fireConfirmed) {
+      fireConfirmed = false;
+      if (pumpRunning) {
+        stopPump("FIRE_CLEARED");
+      }
+      lastFirePumpStopTime = millis();
+      Serial.println("{\"type\":\"fire\",\"status\":\"CLEARED\"}");
+    }
+  }
+
   // Hardware-side timeout
   if (pumpRunning && (unsigned long)(millis() - pumpStartTime) >= MAX_PUMP_RUNTIME_MS) {
     stopPump("MAX_RUNTIME_REACHED");
+    if (fireConfirmed) lastFirePumpStopTime = millis();
   }
 
   static unsigned long lastSensorRead = 0;
@@ -228,8 +280,5 @@ void loop() {
     Serial.print(",\"moisture\":"); Serial.print(moistureValue);
     Serial.print(",\"ir\":"); Serial.print(fireSignal);
     Serial.println("}");
-    if (fireSignal == 0) {
-      digitalWrite(BUZZER_PIN, HIGH);
-    }
   }
 }

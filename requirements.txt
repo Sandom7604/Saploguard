@@ -17,4 +17,3 @@ pyngrok
 uvicorn
 fastapi
 
-playsound3

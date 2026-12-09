@@ -1,7 +1,6 @@
 
 import csv
 import time
-import threading
 
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -26,37 +25,6 @@ from backend.serial_handler import (
 
 
 CSV_PATH = Path(__file__).resolve().parent / "data" / "sensor_readings.csv"
-
-FIRE_SOUND_PATH = Path(__file__).resolve().parent / "Sound.mp3"
-
-fire_alarm_playing = threading.Event()
-
-
-def play_fire_alarm():
-
-    if fire_alarm_playing.is_set():
-        return
-
-    fire_alarm_playing.set()
-
-    try:
-        from playsound3 import playsound
-        playsound(str(FIRE_SOUND_PATH))
-    except Exception as error:
-        print(f"Alarm playback error: {error}")
-    finally:
-        fire_alarm_playing.clear()
-
-
-def trigger_fire_alarm():
-    """Start the alarm in a separate thread."""
-
-    alarm_thread = threading.Thread(
-        target=play_fire_alarm,
-        daemon=True
-    )
-
-    alarm_thread.start()
 
 
 def initialize_csv():
@@ -313,7 +281,6 @@ def main():
 
                     print("\nFIRE! FIRE! FIRE!")
 
-                    trigger_fire_alarm()
 
                 elif ir == 1 and fire_detected:
 
