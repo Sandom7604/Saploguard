@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="#F1F4F7" name="theme-color"/>
+<meta content="Live sensor readings, plant monitoring, watering controls and AI-assisted plant care with SAPLOGUARD." name="description"/>
+<meta content="saploguard, Saploguard, SAPLOGUARD, AI plant monitoring, smart plant care, soil moisture monitoring, plant health, IoT gardening" name="keywords"/>
+<link href="https://saploguard.vercel.app/settings" rel="canonical"/>
+<meta content="website" property="og:type"/>
+<meta content="Saploguard" property="og:site_name"/>
+<meta content="https://saploguard.vercel.app/settings" property="og:url"/>
+<meta content="Settings — SAPLOGUARD" property="og:title"/>
+<meta content="Monitor plant conditions, understand sensor data and explore AI-assisted plant care with SAPLOGUARD." property="og:description"/>
+<meta content="SAPLOGUARD" name="application-name"/>
+<title>Settings — SAPLOGUARD</title>
+<link href="css/style.css" rel="stylesheet"/>
+<link href="css/dashboard-dark.css" rel="stylesheet"/>
+<link href="css/dashboard-plain.css" rel="stylesheet"/>
+<link href="css/saploguard-palette.css" rel="stylesheet"/>
+<link href="css/saploguard-panels.css" rel="stylesheet"/>
+<link href="css/saploguard-organic.css" rel="stylesheet"/>
+</head>
+<body data-page="settings">
+<div class="app-shell">
+<header class="site-header" id="sidebar">
+<div class="brand-row">
+<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
+<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
+</div>
+<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<a class="nav-item" href="index.html">Overview</a>
+<a class="nav-item" href="monitoring.html">Monitoring</a>
+<a class="nav-item" href="fire-detection.html">Fire Detection</a>
+<a class="nav-item" href="watering.html">Watering</a>
+<div class="nav-dropdown">
+<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<div class="dropdown-menu">
+<a class="" href="helper.html">Helper</a>
+<a class="" href="saplocare.html">Saplocare</a>
+</div>
+</div>
+<a class="nav-item" href="plant-profiles.html">Plant Profiles</a>
+<div class="nav-dropdown active-group">
+<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<div class="dropdown-menu">
+<a class="" href="digital-passport.html">Digital Passport</a>
+<a aria-current="page" class="active" href="settings.html">Settings</a>
+</div>
+</div>
+</nav>
+<div class="header-plant-select">
+<label for="active-plant">Active plant</label>
+<select id="active-plant"><option value="">Select a plant</option></select>
+</div>
+</header>
+<main class="main-area">
+<div class="page-wrap">
+<section class="page active" id="page-settings">
+<div class="page-title-row">
+<div>
+
+<h1>Settings</h1>
+<p class="page-intro">Connect the frontend to the local API and review deployment configuration.</p>
+</div><span class="secure-chip"><i data-lucide="lock-keyhole"></i> TOKEN AUTHENTICATED</span>
+</div>
+<div class="setup-grid">
+<article class="panel settings-readonly"><div class="panel-heading"><div><span class="section-index">Local configuration</span><h3>Project settings</h3></div></div><div class="settings-readonly-grid"><div><b>Arduino serial port</b><p>Configured on the laptop through the backend environment and serial handler.</p></div><div><b>Sensor calibration</b><p>Set wet/dry moisture and light ADC endpoints in Plant Profiles. A photograph cannot calibrate the physical sensors.</p></div><div><b>Weather location</b><p>Configured through WEATHER_LATITUDE and WEATHER_LONGITUDE in the backend environment.</p></div><div><b>AI provider</b><p>API credentials and model selection are managed by the local backend, not this static website.</p></div><div><b>Data storage</b><p>SQLite and CSV files are stored on the laptop running the local project.</p></div><div><b>Monitoring preferences</b><p>Current logger sampling and refresh intervals are set by the running application.</p></div></div></article><article class="panel setup-main">
+<div class="panel-heading">
+<div><span class="section-index">Local backend</span>
+<h3>Connect your plant system</h3>
+<p>The Arduino stays connected to your laptop. Only the API is shared with this website.</p>
+</div><span class="setup-icon"><i data-lucide="cable"></i></span>
+</div>
+<form id="connection-form"><label class="field"><span>Backend API URL</span><input id="api-url" placeholder="https://your-secure-tunnel.example.com" required="" type="url"/></label><label class="field"><span>Access token</span><input autocomplete="off" id="api-token" placeholder="Operator token (needed for AI and changes)" type="password"/></label>
+<div class="setup-actions"><button class="button button-primary" type="submit"><i data-lucide="plug-zap"></i> Connect backend</button><button class="button button-quiet" id="disconnect-api" type="button">Disconnect</button></div>
+<p class="fine-print">Read-only telemetry can be public. The operator token unlocks AI, profile edits
+                  and hardware controls; it stays in this browser tab.</p>
+</form>
+<div class="connection-result" id="connection-result"><i data-lucide="info"></i><span>Not connected. Enter
+                  the URL and token from your local backend setup.</span></div>
+</article>
+<article class="panel setup-steps"><span class="section-index">Local quick start</span>
+<h3>Run it on your laptop</h3>
+<ol class="setup-list">
+<li><b>Install dependencies</b><code>pip install -r requirements.txt</code></li>
+<li><b>Start the Arduino logger</b><code>python main.py</code></li>
+<li><b>Start the API bridge</b><code>uvicorn backend.api:app --host 127.0.0.1 --port 8000</code></li>
+<li><b>Expose it securely</b>
+<p>Use a protected Cloudflare Tunnel or equivalent HTTPS tunnel. Do not expose port 8000 directly to
+                    the public internet.</p>
+</li>
+<li><b>Connect this website</b>
+<p>Paste the tunnel HTTPS URL and the token from your local <code>.env</code>.</p>
+</li>
+</ol>
+</article>
+</div>
+<article class="panel architecture-panel">
+<div class="panel-heading">
+<div><span class="section-index">Hybrid deployment</span>
+<h3>Cloud interface. Local intelligence.</h3>
+</div>
+</div>
+<div class="architecture-flow">
+<div class="architecture-node cloud-node"><i data-lucide="globe"></i><b>VERCEL</b><small>HTML · CSS ·
+                  JS</small></div><span class="architecture-link"><i data-lucide="arrow-left-right"></i><small>HTTPS +
+                  TOKEN</small></span>
+<div class="architecture-node local-node"><i data-lucide="laptop"></i><b>YOUR LAPTOP</b><small>FastAPI ·
+                  SQLite · Gemini</small></div><span class="architecture-link"><i data-lucide="arrow-left-right"></i><small>USB SERIAL</small></span>
+<div class="architecture-node arduino-node"><i data-lucide="cpu"></i><b>Arduino</b><small>Sensors · Relay
+                  · Pump</small></div>
+</div>
+</article>
+<article class="panel deployment-panel">
+<div><span class="section-index">Vercel deployment</span>
+<h3>Ready for static hosting</h3>
+<p>Deploy the <code>frontend/</code> directory as the Vercel project root. No Node build step is required.
+                Add your final Vercel domain to <code>PHYTOGUARD_ALLOWED_ORIGINS</code> in the laptop's
+                <code>.env</code>, then restart the API.
+              </p>
+</div><button class="button button-soft" id="copy-deploy"><i data-lucide="copy"></i> Copy deployment
+              notes</button>
+</article>
+</section>
+</div>
+<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+</main>
+</div>
+<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="loading-overlay hidden" id="loading-overlay">
+<div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
+<p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>
+<div class="loading-bar"><span></span></div>
+</div>
+</div>
+<script src="js/config.js"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

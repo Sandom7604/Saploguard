@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="#F1F4F7" name="theme-color"/>
+<meta content="Live sensor readings, plant monitoring, watering controls and AI-assisted plant care with SAPLOGUARD." name="description"/>
+<meta content="saploguard, Saploguard, SAPLOGUARD, AI plant monitoring, smart plant care, soil moisture monitoring, plant health, IoT gardening" name="keywords"/>
+<link href="https://saploguard.vercel.app/saplocare" rel="canonical"/>
+<meta content="website" property="og:type"/>
+<meta content="Saploguard" property="og:site_name"/>
+<meta content="https://saploguard.vercel.app/saplocare" property="og:url"/>
+<meta content="Saplocare — SAPLOGUARD" property="og:title"/>
+<meta content="Monitor plant conditions, understand sensor data and explore AI-assisted plant care with SAPLOGUARD." property="og:description"/>
+<meta content="SAPLOGUARD" name="application-name"/>
+<title>Saplocare — SAPLOGUARD</title>
+<link href="css/style.css" rel="stylesheet"/>
+<link href="css/dashboard-dark.css" rel="stylesheet"/>
+<link href="css/dashboard-plain.css" rel="stylesheet"/>
+<link href="css/saploguard-palette.css" rel="stylesheet"/>
+<link href="css/saploguard-panels.css" rel="stylesheet"/>
+<link href="css/saploguard-organic.css" rel="stylesheet"/>
+</head>
+<body data-page="phytocare">
+<div class="app-shell">
+<header class="site-header" id="sidebar">
+<div class="brand-row">
+<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
+<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
+</div>
+<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<a class="nav-item" href="index.html">Overview</a>
+<a class="nav-item" href="monitoring.html">Monitoring</a>
+<a class="nav-item" href="fire-detection.html">Fire Detection</a>
+<a class="nav-item" href="watering.html">Watering</a>
+<div class="nav-dropdown active-group">
+<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<div class="dropdown-menu">
+<a class="" href="helper.html">Helper</a>
+<a aria-current="page" class="active" href="saplocare.html">Saplocare</a>
+</div>
+</div>
+<a class="nav-item" href="plant-profiles.html">Plant Profiles</a>
+<div class="nav-dropdown">
+<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<div class="dropdown-menu">
+<a class="" href="digital-passport.html">Digital Passport</a>
+<a class="" href="settings.html">Settings</a>
+</div>
+</div>
+</nav>
+<div class="header-plant-select">
+<label for="active-plant">Active plant</label>
+<select id="active-plant"><option value="">Select a plant</option></select>
+</div>
+</header>
+<main class="main-area">
+<div class="page-wrap">
+<section class="page active" id="page-phytocare">
+<div class="doctor-hero">
+<div>
+<div class="eyebrow light-eyebrow"><span class="eyebrow-line"></span> AI PLANT HEALTH INTELLIGENCE</div>
+<h1>Saplocare</h1>
+<p>Your plant's AI care companion. Observe symptoms, explore possible causes and plan safer next steps.
+              </p>
+</div>
+<div class="doctor-emblem">
+<div class="emblem-orbit orbit-one"></div>
+<div class="emblem-orbit orbit-two"></div><span><i data-lucide="scan-heart"></i></span><small>AI /
+                CARE</small>
+</div>
+</div>
+<div class="panel saplocare-cycle"><div><span class="section-index">Plant monitoring</span><h2 id="saplocare-plant">Selected plant: —</h2><p>Last successful analysis: <b id="saplocare-last-analysis">Not available</b></p><p id="saplocare-next-analysis">Upload a plant photograph to begin the monitoring cycle.</p><p class="fine-print">Photos are analysed when uploaded. The backend stores the assessment text and time, not the original image; automatic photo capture is not connected.</p></div><span class="subtle-tag" id="saplocare-monitor-status">WAITING FOR PHOTO</span></div><div class="doctor-tabs"><button class="doctor-tab active" data-doctor-tab="scan">01  Photo analysis</button><button class="doctor-tab" data-doctor-tab="compare">02  Compare photos</button><button class="doctor-tab" data-doctor-tab="rescue">03  Care plan</button><button class="doctor-tab" data-doctor-tab="history">04  History</button></div>
+<div class="doctor-content" id="doctor-scan">
+<div class="doctor-copy"><span class="section-index">Visual assessment</span>
+<h2>Let's take a closer look.</h2>
+<p>Upload a clear photo of affected leaves or the whole plant. SAPLOCARE combines visible evidence with
+                your selected plant profile and latest sensor readings.</p>
+<div class="doctor-disclaimer"><i data-lucide="info"></i><span>AI observations are possible explanations,
+                  not confirmed diagnoses. Image quality and lighting affect results.</span></div>
+</div>
+<div class="doctor-upload-card"><label class="upload-zone" id="scan-drop"><input accept="image/png,image/jpeg,image/webp" id="scan-photo" type="file"/><span class="upload-art"><i data-lucide="scan-line"></i></span><b>Drop a plant photo here</b><span>or <u>browse
+                    files</u></span><small>JPG · PNG · WEBP · MAX 8 MB</small></label>
+<div class="image-preview" id="scan-preview"></div><button class="button button-primary button-full" disabled="" id="run-scan"><i data-lucide="scan"></i> Run SAPLOCARE assessment</button>
+</div>
+<article class="result-card hidden" id="scan-result">
+<div class="result-head"><span class="result-label"><i data-lucide="sparkles"></i> SAPLOCARE
+                  REPORT</span><button class="text-link" data-copy="scan-result-text">Copy report</button></div>
+<div class="markdown-result" id="scan-result-text"></div>
+</article>
+</div>
+<div class="doctor-content hidden" id="doctor-compare">
+<div class="doctor-copy"><span class="section-index">Recovery tracking</span>
+<h2>Progress, side by side.</h2>
+<p>Compare two photographs of the same plant. Similar angles, distance and lighting make visual changes
+                easier to assess.</p>
+</div>
+<div class="compare-uploads"><label class="upload-zone"><input accept="image/png,image/jpeg,image/webp" id="before-photo" type="file"/><i data-lucide="image-plus"></i><b>Before
+                  photograph</b><small>Choose an earlier photo</small><img alt="Before preview" id="before-preview"/></label><label class="upload-zone"><input accept="image/png,image/jpeg,image/webp" id="after-photo" type="file"/><i data-lucide="image-plus"></i><b>After
+                  photograph</b><small>Choose a recent photo</small><img alt="After preview" id="after-preview"/></label><button class="button button-primary button-full span-2" disabled="" id="compare-photos">Compare plant recovery <i data-lucide="arrow-right"></i></button></div>
+<article class="result-card hidden span-2" id="compare-result">
+<div class="result-head"><span class="result-label">RECOVERY COMPARISON</span></div>
+<div class="markdown-result" id="compare-result-text"></div>
+</article>
+</div>
+<div class="doctor-content hidden" id="doctor-rescue">
+<div class="rescue-card">
+<div class="rescue-icon"><i data-lucide="heart-pulse"></i></div><span class="section-index">Prioritised care plan</span>
+<h2>A thoughtful next step.</h2>
+<p>Generate a short action plan using the latest sensor readings, selected plant profile, previous
+                assessment and care history.</p><button class="button button-primary" id="generate-rescue">Generate
+                rescue plan <i data-lucide="arrow-right"></i></button>
+</div>
+<article class="result-card hidden" id="rescue-result">
+<div class="result-head"><span class="result-label">YOUR PLANT'S ACTION PLAN</span></div>
+<div class="markdown-result" id="rescue-result-text"></div>
+</article>
+</div>
+<div class="doctor-content hidden" id="doctor-history">
+<div class="panel history-panel">
+<div class="panel-heading">
+<div><span class="section-index">Diagnostic record</span>
+<h3>Case history</h3>
+<p>Previous SAPLOCARE assessments for the active plant.</p>
+</div><button class="button button-soft" id="refresh-history">Refresh</button>
+</div>
+<div class="case-list" id="case-history">
+<div class="empty-line">Select a plant profile to view its case history.</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+</main>
+</div>
+<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="loading-overlay hidden" id="loading-overlay">
+<div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
+<p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>
+<div class="loading-bar"><span></span></div>
+</div>
+</div>
+<script src="js/config.js"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,383 @@
+/* SAPLOGUARD — panel borders and interior spacing.
+   This layer intentionally leaves the selected palette, typography, sizing,
+   navigation and page layout unchanged. */
+
+:root {
+  --panel-border: #C8D2DE;
+  --inner-border: #D8E0E9;
+}
+
+/* Give main working areas a clear, consistent edge. */
+.panel,
+.metric-card,
+.status-banner,
+.passport-sheet,
+.result-card,
+.doctor-upload-card,
+.rescue-card,
+.settings-readonly,
+.reading-panel,
+.chart-panel,
+.table-panel,
+.fire-status-panel,
+.fire-info-card,
+.fire-controls-grid .panel,
+.fire-note-panel,
+.fire-auto-status,
+.unavailable-controls,
+.saplocare-cycle,
+.profile-list-panel,
+.profile-form-panel,
+.setup-main,
+.setup-steps,
+.architecture-panel,
+.deployment-panel,
+.weather-panel,
+.ai-assistant-panel,
+.identify-panel,
+.anomaly-panel,
+.timeline-panel,
+.summary-panel,
+.monitor-detail-panel,
+.weather-reading-panel,
+.weather-explainer,
+.monitoring-replay,
+.csv-panel {
+  border: 1px solid var(--panel-border) !important;
+}
+
+/* Consistent breathing room inside the main panels. */
+.panel,
+.metric-card,
+.passport-sheet,
+.result-card,
+.doctor-upload-card,
+.rescue-card,
+.settings-readonly,
+.chart-panel,
+.table-panel,
+.fire-status-panel,
+.fire-info-card,
+.fire-controls-grid .panel,
+.fire-note-panel,
+.fire-auto-status,
+.unavailable-controls,
+.saplocare-cycle,
+.profile-list-panel,
+.profile-form-panel,
+.setup-main,
+.setup-steps,
+.architecture-panel,
+.deployment-panel,
+.weather-panel,
+.ai-assistant-panel,
+.identify-panel,
+.anomaly-panel,
+.timeline-panel,
+.summary-panel,
+.weather-reading-panel,
+.weather-explainer,
+.monitoring-replay {
+  padding: 22px 24px;
+}
+
+/* Overview sensor group and its four metric cells. */
+.reading-panel {
+  padding: 18px;
+  background: var(--paper) !important;
+}
+
+.reading-cell {
+  padding: 21px 22px !important;
+  border: 1px solid var(--inner-border) !important;
+}
+
+.environmental-panel,
+.activity-panel {
+  padding: 23px 25px !important;
+}
+
+/* Monitoring detail strip and graphs. */
+.monitor-detail-panel {
+  padding: 19px 20px !important;
+}
+
+.chart-panel {
+  padding: 22px 24px !important;
+}
+
+.detail-reading,
+.detail-stat {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+/* CSV remains compact while its table rows get more comfortable padding. */
+.csv-panel {
+  padding: 0 !important;
+}
+
+.csv-panel summary {
+  padding: 17px 20px !important;
+}
+
+th,
+td {
+  padding: 13px 14px !important;
+}
+
+/* Helper, uploads and profile editor. */
+.helper-context {
+  padding: 15px 18px;
+  border: 1px solid var(--panel-border);
+  border-left: 3px solid var(--accent);
+}
+
+.chat-window {
+  padding: 17px;
+  border: 1px solid var(--inner-border);
+}
+
+.chat-composer {
+  padding: 8px;
+  border: 1px solid var(--panel-border) !important;
+}
+
+.profile-list-item {
+  padding: 13px 15px !important;
+  border: 1px solid var(--inner-border) !important;
+}
+
+.upload-zone {
+  padding: 25px 22px !important;
+  border-width: 1px !important;
+}
+
+.settings-readonly-grid > div {
+  padding: 14px 15px !important;
+  border: 1px solid var(--inner-border);
+  border-left: 3px solid var(--accent);
+}
+
+.hardware-stats > div {
+  padding: 13px 14px;
+  border: 1px solid var(--inner-border);
+}
+
+/* Keep the mobile layout intact; only add a little less interior padding. */
+@media (max-width: 680px) {
+  .panel,
+  .metric-card,
+  .passport-sheet,
+  .result-card,
+  .doctor-upload-card,
+  .rescue-card,
+  .settings-readonly,
+  .chart-panel,
+  .table-panel,
+  .fire-status-panel,
+  .fire-info-card,
+  .fire-controls-grid .panel,
+  .fire-note-panel,
+  .fire-auto-status,
+  .unavailable-controls,
+  .saplocare-cycle,
+  .profile-list-panel,
+  .profile-form-panel,
+  .setup-main,
+  .setup-steps,
+  .architecture-panel,
+  .deployment-panel,
+  .weather-panel,
+  .ai-assistant-panel,
+  .identify-panel,
+  .anomaly-panel,
+  .timeline-panel,
+  .summary-panel,
+  .weather-reading-panel,
+  .weather-explainer,
+  .monitoring-replay {
+    padding: 18px !important;
+  }
+
+  .reading-panel { padding: 13px !important; }
+  .reading-cell { padding: 15px !important; }
+  .environmental-panel,
+  .activity-panel { padding: 18px !important; }
+  .monitor-detail-panel { padding: 13px !important; }
+  .chart-panel { padding: 17px !important; }
+  .chat-window { padding: 13px; }
+  .helper-context { padding: 13px 15px; }
+  .upload-zone { padding: 20px 15px !important; }
+}
+
+/* SAPLOGUARD — make the existing content use its available width and add
+   a little more depth to selected surfaces without changing the palette. */
+.page-wrap {
+  width: min(1600px, 100%);
+  max-width: 1600px;
+}
+
+/* These two grids contain an otherwise orphaned final panel. Let it use the
+   full row instead of leaving an empty half-width column beside it. */
+.ai-tools-grid {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.setup-grid > .setup-steps {
+  grid-column: 1 / -1;
+}
+
+/* Give the profile editor more room than the saved-profile list. */
+.profiles-layout {
+  grid-template-columns: minmax(250px, .78fr) minmax(0, 1.55fr);
+}
+
+/* Softly separate the main panels from the page background. */
+.panel,
+.metric-card,
+.status-banner,
+.passport-sheet,
+.result-card,
+.doctor-upload-card,
+.rescue-card,
+.settings-readonly,
+.reading-panel,
+.chart-panel,
+.table-panel,
+.fire-status-panel,
+.fire-info-card,
+.fire-note-panel,
+.fire-auto-status,
+.unavailable-controls,
+.saplocare-cycle,
+.profile-list-panel,
+.profile-form-panel,
+.setup-main,
+.setup-steps,
+.architecture-panel,
+.deployment-panel,
+.weather-panel,
+.ai-assistant-panel,
+.identify-panel,
+.anomaly-panel,
+.timeline-panel,
+.summary-panel,
+.weather-reading-panel,
+.weather-explainer,
+.monitoring-replay,
+.csv-panel {
+  border-radius: 10px !important;
+}
+
+.reading-cell,
+.profile-list-item,
+.settings-readonly-grid > div,
+.hardware-stats > div,
+.fire-info-card,
+.upload-zone,
+.helper-context,
+.chat-window,
+.weather-explainer,
+.setup-steps,
+.architecture-panel,
+.deployment-panel,
+.auto-warning,
+.safety-note {
+  border-radius: 7px;
+}
+
+/* A few inner areas get a faint fill so groups are easier to scan. */
+.reading-cell,
+.fire-info-card,
+.settings-readonly-grid > div,
+.hardware-stats > div,
+.profile-list-item,
+.upload-zone,
+.chat-window,
+.weather-explainer,
+.setup-steps,
+.architecture-panel,
+.deployment-panel {
+  background: var(--paper-2) !important;
+}
+
+.helper-context {
+  background: var(--accent-pale) !important;
+}
+
+.auto-warning {
+  background: #FFF7E9;
+  border: 1px solid #EBD9B9;
+  padding: 13px 15px;
+}
+
+.safety-note {
+  background: #F3F7FA;
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+}
+
+.pump-panel {
+  border-radius: 10px !important;
+  background: #F7F9FC !important;
+}
+
+.button,
+input,
+select,
+textarea {
+  border-radius: 6px !important;
+}
+
+/* Avoid the wide-screen container becoming edge-to-edge on small devices. */
+@media (max-width: 680px) {
+  .page-wrap {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .setup-grid > .setup-steps {
+    grid-column: auto;
+  }
+
+  .profiles-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panel,
+  .metric-card,
+  .status-banner,
+  .passport-sheet,
+  .result-card,
+  .doctor-upload-card,
+  .rescue-card,
+  .settings-readonly,
+  .reading-panel,
+  .chart-panel,
+  .table-panel,
+  .fire-status-panel,
+  .fire-info-card,
+  .fire-note-panel,
+  .fire-auto-status,
+  .unavailable-controls,
+  .saplocare-cycle,
+  .profile-list-panel,
+  .profile-form-panel,
+  .setup-main,
+  .setup-steps,
+  .architecture-panel,
+  .deployment-panel,
+  .weather-panel,
+  .ai-assistant-panel,
+  .identify-panel,
+  .anomaly-panel,
+  .timeline-panel,
+  .summary-panel,
+  .weather-reading-panel,
+  .weather-explainer,
+  .monitoring-replay,
+  .csv-panel {
+    border-radius: 8px !important;
+  }
+}

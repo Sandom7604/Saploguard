@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="#F1F4F7" name="theme-color"/>
+<meta content="Live sensor readings, plant monitoring, watering controls and AI-assisted plant care with SAPLOGUARD." name="description"/>
+<meta content="saploguard, Saploguard, SAPLOGUARD, AI plant monitoring, smart plant care, soil moisture monitoring, plant health, IoT gardening" name="keywords"/>
+<link href="https://saploguard.vercel.app/monitoring" rel="canonical"/>
+<meta content="website" property="og:type"/>
+<meta content="Saploguard" property="og:site_name"/>
+<meta content="https://saploguard.vercel.app/monitoring" property="og:url"/>
+<meta content="Monitoring — SAPLOGUARD" property="og:title"/>
+<meta content="Monitor plant conditions, understand sensor data and explore AI-assisted plant care with SAPLOGUARD." property="og:description"/>
+<meta content="SAPLOGUARD" name="application-name"/>
+<title>Monitoring — SAPLOGUARD</title>
+<link href="css/style.css" rel="stylesheet"/>
+<link href="css/dashboard-dark.css" rel="stylesheet"/>
+<link href="css/dashboard-plain.css" rel="stylesheet"/>
+<link href="css/saploguard-palette.css" rel="stylesheet"/>
+<link href="css/saploguard-panels.css" rel="stylesheet"/>
+<link href="css/saploguard-organic.css" rel="stylesheet"/>
+</head>
+<body data-page="monitoring">
+<div class="app-shell">
+<header class="site-header" id="sidebar">
+<div class="brand-row">
+<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
+<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
+</div>
+<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<a class="nav-item" href="index.html">Overview</a>
+<a aria-current="page" class="nav-item active" href="monitoring.html">Monitoring</a>
+<a class="nav-item" href="fire-detection.html">Fire Detection</a>
+<a class="nav-item" href="watering.html">Watering</a>
+<div class="nav-dropdown">
+<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<div class="dropdown-menu">
+<a class="" href="helper.html">Helper</a>
+<a class="" href="saplocare.html">Saplocare</a>
+</div>
+</div>
+<a class="nav-item" href="plant-profiles.html">Plant Profiles</a>
+<div class="nav-dropdown">
+<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<div class="dropdown-menu">
+<a class="" href="digital-passport.html">Digital Passport</a>
+<a class="" href="settings.html">Settings</a>
+</div>
+</div>
+</nav>
+<div class="header-plant-select">
+<label for="active-plant">Active plant</label>
+<select id="active-plant"><option value="">Select a plant</option></select>
+</div>
+</header>
+<main class="main-area">
+<div class="page-wrap">
+<section class="page active" id="page-monitoring">
+<div class="page-title-row monitoring-heading">
+<div><h1>Monitoring</h1><p class="page-intro">Sensor readings and history.</p></div>
+<div class="monitor-controls"><label class="field compact-field"><span>Time range</span><select id="monitor-period"><option value="24h">24 hours</option><option value="7d">7 days</option><option value="30d">30 days</option><option value="all">All available data (max 10,000)</option></select></label><button class="button button-soft" id="refresh-data"><i data-lucide="refresh-cw"></i> Refresh</button></div>
+</div>
+<section class="monitor-section">
+<div class="section-heading-row"><div><h2>Soil moisture</h2></div><span class="live-tag"><i></i> Latest reading</span></div>
+<article class="panel monitor-detail-panel">
+<div class="detail-reading"><span>Current reading</span><strong id="monitor-moisture">—</strong><small id="monitor-moisture-pct">Uncalibrated</small></div>
+<div class="detail-stat"><span>Previous</span><b id="monitor-moisture-previous">—</b></div><div class="detail-stat"><span>Change in range</span><b id="monitor-moisture-change">—</b></div>
+<div class="detail-stat"><span>Minimum / maximum</span><b id="monitor-moisture-minmax">— / —</b></div><div class="detail-stat"><span>Preferred range</span><b id="monitor-moisture-range">Not set</b></div><div class="detail-stat"><span>Sensor condition</span><b id="monitor-moisture-sensor-state">Unknown</b></div>
+</article>
+<article class="panel chart-panel"><div class="panel-heading"><div><span class="section-index">History</span><h3>Soil moisture history</h3><p>Probe readings over time.</p></div></div><div class="chart-wrap monitor-chart"><canvas id="monitor-moisture-chart"></canvas><div class="chart-empty" id="monitor-chart-empty"><b>No moisture history to plot</b><p>Start the logger to collect readings.</p></div></div></article>
+</section>
+<section class="monitor-section">
+<div class="section-heading-row"><div><h2>Light intensity</h2></div></div>
+<article class="panel monitor-detail-panel">
+<div class="detail-reading"><span>Current reading</span><strong id="monitor-light">—</strong><small>ADC</small></div>
+<div class="detail-stat"><span>Previous</span><b id="monitor-light-previous">—</b></div><div class="detail-stat"><span>Change in range</span><b id="monitor-light-change">—</b></div>
+<div class="detail-stat"><span>Minimum / maximum</span><b id="monitor-light-minmax">— / —</b></div><div class="detail-stat"><span>Preferred range</span><b id="monitor-light-range">Not set</b></div><div class="detail-stat"><span>Sensor condition</span><b id="monitor-light-sensor-state">Unknown</b></div>
+</article>
+<article class="panel chart-panel"><div class="panel-heading"><div><span class="section-index">History</span><h3>Light sensor history</h3><p>LDR readings.</p></div></div><div class="chart-wrap monitor-chart"><canvas id="monitor-light-chart"></canvas></div></article>
+</section>
+<section class="monitor-section">
+<div class="section-heading-row"><div><span class="section-index">Environmental conditions</span><h2>Temperature and humidity</h2></div><span class="subtle-tag">Weather data</span></div>
+<div class="environment-grid">
+<article class="panel weather-reading-panel"><div class="weather-current"><div><span>Temperature</span><strong id="weather-temp">—°</strong></div><div><span>Humidity</span><strong id="weather-humidity">—%</strong></div></div>
+<div class="weather-secondary"><div><span>Source</span><b id="environment-source">Open-Meteo</b></div><div><span>Last successful fetch</span><b id="weather-time">Not fetched</b></div></div>
+<button class="button button-soft" id="fetch-weather"><i data-lucide="cloud-download"></i> Fetch Weather</button>
+<p class="fine-print">Weather data reflects the selected location, not the exact conditions around the plant.</p>
+</article>
+<article class="panel weather-explainer"><span class="section-index">Data source</span><h3>External conditions</h3><p>Temperature and relative humidity come from the configured Open-Meteo location. They are not measured by a physical DHT sensor in this project.</p><p id="environment-trend-message">No historical weather series is available yet.</p></article>
+</div>
+</section>
+<section class="monitor-section" id="sensor-data">
+<div class="section-heading-row"><div><span class="section-index">Sensor data</span><h2>Sensor data / CSV viewer</h2></div><button class="text-link" id="export-csv">Download CSV <i data-lucide="download"></i></button></div>
+<details class="panel csv-panel"><summary><span>Recorded readings</span><small id="csv-record-count">Expand to view records</small></summary><div class="table-scroll"><table><thead><tr><th>Date &amp; time</th><th>Sensor type</th><th>Reading value</th></tr></thead><tbody id="readings-table"><tr><td class="empty-cell" colspan="3">No readings available.</td></tr></tbody></table></div></details>
+</section>
+<article class="panel incident-panel monitoring-replay"><div class="panel-heading"><div><span class="section-index">Recorded timeline</span><h3>Sensor and event replay</h3><p>Recorded readings, care events and rule-based anomaly flags. Missing events are not reconstructed.</p></div></div><div class="incident-chart-wrap"><canvas id="incident-chart"></canvas><div class="chart-empty" id="incident-empty"><b>No replay data yet</b><p>Real sensor readings will appear once the logger is running.</p></div></div><div class="replay-controls"><label class="field"><span>Replay position</span><input disabled="" id="replay-position" max="0" min="0" type="range" value="0"/></label><div class="replay-readout"><b id="replay-time">Waiting for data</b><span id="replay-values">Moisture — · Light —</span></div></div><div class="incident-events" id="incident-events"><div class="empty-line">No events loaded.</div></div><p class="incident-foot" id="incident-note">Replay uses recorded values only.</p></article>
+</section>
+</div>
+<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+</main>
+</div>
+<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="loading-overlay hidden" id="loading-overlay">
+<div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
+<p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>
+<div class="loading-bar"><span></span></div>
+</div>
+</div>
+<script src="js/config.js"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

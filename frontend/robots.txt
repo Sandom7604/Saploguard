@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://saploguard.vercel.app/sitemap.xml

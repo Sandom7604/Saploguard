@@ -1,0 +1,170 @@
+/* SAPLOGUARD — restrained botanical colour and illustration layer.
+   Keeps the cool-neutral base and existing page geometry intact. */
+:root {
+  --plant: #347650;
+  --plant-strong: #285F40;
+  --plant-deep: #204D36;
+  --plant-soft: #EAF3EB;
+  --plant-wash: #F5F9F4;
+  --plant-line: #CFE0D0;
+}
+
+/* Green is an identity colour here, not a background for every component. */
+.brand-logo { filter: saturate(1.05); }
+.site-nav .nav-item.active,
+.nav-dropdown.active-group > .nav-dropdown-button {
+  color: var(--plant-deep) !important;
+  background: var(--plant-soft) !important;
+}
+.dropdown-menu a:hover,
+.dropdown-menu a.active {
+  color: var(--plant-deep) !important;
+  background: var(--plant-soft) !important;
+}
+.button-primary {
+  color: #fff !important;
+  border-color: var(--plant) !important;
+  background: var(--plant) !important;
+}
+.button-primary:hover:not(:disabled) {
+  border-color: var(--plant-deep) !important;
+  background: var(--plant-deep) !important;
+}
+.text-link,
+.status-banner .text-link,
+.saplocare-history-table details summary {
+  color: var(--plant-strong) !important;
+}
+.text-link:hover { color: var(--plant-deep) !important; }
+
+/* Plant context in the Overview. */
+.status-banner {
+  background: var(--plant-soft) !important;
+  border-color: var(--plant-line) !important;
+  border-left: 4px solid #6A9D73 !important;
+}
+.status-banner .banner-icon { color: var(--plant) !important; }
+.status-banner b { color: #244D36 !important; }
+.status-banner p { color: #526B58 !important; }
+.environmental-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(115deg, #F7FBF6 0%, #EDF5ED 100%) !important;
+  border-color: #CFDFD0 !important;
+}
+.environmental-panel::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: 8px;
+  bottom: -5px;
+  width: 124px;
+  height: 176px;
+  background: url("../images/plant-pot-illustration.png") center bottom / contain no-repeat;
+  opacity: .96;
+  pointer-events: none;
+}
+.environmental-panel .panel-heading h2 { color: #294E38 !important; }
+.environmental-content { position: relative; z-index: 1; }
+.environmental-content > div { max-width: 76%; }
+.environmental-content h3 { color: #234D35 !important; }
+.environmental-content > div > p { color: #617464 !important; }
+.score-explain { color: #617464 !important; max-width: 92%; }
+#suitability-value { color: var(--plant-deep) !important; }
+.suitability-score { border-color: #D7E5D7 !important; }
+.reading-cell:first-child {
+  background: #F8FBF8 !important;
+  border-top: 2px solid #6A9D73 !important;
+}
+.reading-cell:first-child .reading-label svg {
+  color: var(--plant) !important;
+  background: #E5F0E6;
+}
+.reading-label svg {
+  box-sizing: content-box;
+  padding: 5px;
+  border-radius: 7px;
+}
+.profile-list-item .profile-avatar,
+.form-mark,
+.ai-mini-icon,
+.assistant-avatar,
+.chat-avatar {
+  color: var(--plant-strong) !important;
+  background: #E8F2E9 !important;
+  border-color: #D3E4D4 !important;
+}
+.profile-list-item.selected {
+  border-left-color: #579267 !important;
+  background: #EDF5ED !important;
+}
+.profile-list-item.selected .profile-avatar { background: #DCEBDD !important; }
+
+/* Saplocare gets a second, quiet botanical visual so the page isn't only text. */
+.doctor-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(105deg, #F1F7F0 0%, #EAF3EA 100%) !important;
+  border-color: #D2E1D1 !important;
+}
+.doctor-hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: 15px;
+  top: 50%;
+  width: 220px;
+  height: 175px;
+  transform: translateY(-50%);
+  background: url("../images/leaf-sprig.svg") center / contain no-repeat;
+  opacity: .86;
+  pointer-events: none;
+}
+.doctor-hero h1 { color: #234D35 !important; }
+.doctor-hero p { max-width: 660px; color: #5C715F !important; }
+.doctor-hero > div:first-child { position: relative; z-index: 1; max-width: 76%; }
+.doctor-hero .doctor-emblem { display: none !important; }
+.doctor-tabs { border-bottom-color: #D1E0D1 !important; }
+.doctor-tab.active { color: var(--plant-deep) !important; border-color: #5C9368 !important; }
+.upload-zone {
+  border-color: #B9D0BD !important;
+  background-color: #F5F9F4 !important;
+}
+.upload-zone:hover {
+  border-color: #6F9F79 !important;
+  background-color: #ECF5EC !important;
+}
+.upload-zone > svg { color: var(--plant) !important; }
+
+/* Keep the chart colours distinct: soil moisture green, light amber. */
+.chart-legend .legend-moisture { color: var(--plant) !important; }
+.pulse-dot.online,
+.live-tag i,
+.online-label i { background: #43875A !important; }
+.status-badge.online,
+.status-badge.connected,
+.control-state,
+.online-label {
+  color: #286341 !important;
+  border-color: #C5DFC9 !important;
+  background: #EAF4EB !important;
+}
+
+@media (max-width: 680px) {
+  .environmental-panel::after {
+    right: 2px;
+    width: 88px;
+    height: 126px;
+    opacity: .72;
+  }
+  .environmental-content > div { max-width: 82%; }
+  .doctor-hero::after {
+    right: 2px;
+    width: 120px;
+    height: 100px;
+    opacity: .45;
+  }
+  .doctor-hero > div:first-child { max-width: 88%; }
+}

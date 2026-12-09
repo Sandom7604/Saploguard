@@ -1,0 +1,1307 @@
+(() => {
+  const getElement = (selector, root = document) => root.querySelector(selector);
+  const getElements = (selector, root = document) => [
+    ...root.querySelectorAll(selector),
+  ];
+  const state = {
+    page: document.body.dataset.page || "overview",
+    profiles: [],
+    activeId: localStorage.getItem("pg_active_plant") || "",
+    latest: null,
+    readings: [],
+    hardware: {},
+    weather: JSON.parse(localStorage.getItem("pg_weather") || "null"),
+    moistureChart: null,
+    lightChart: null,
+    incidentChart: null,
+    incidentReplay: null,
+    pollTimer: null,
+    busy: false,
+    lastTableSignature: "",
+    phytocareHistory: [],
+    saplocareDueTime: null,
+  };
+  const refreshIcons = () => {
+    if (window.lucide?.createIcons)
+      lucide.createIcons({ attrs: { "stroke-width": 1.8 } });
+  };
+  const escapeHtml = (value) =>
+    String(value ?? "").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+  const setText = (selector, value) => {
+    const element = getElement(selector);
+    if (element) element.textContent = value;
+  };
+  const formatValue = (value, suffix = "") =>
+    value === null || value === undefined || value === "" ? "—" : `${value}${suffix}`;
+  function parseDateTime(value) {
+    if (value instanceof Date) return value;
+    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(value)) {
+      return new Date(`${value.replace(" ", "T")}Z`);
+    }
+    return new Date(value);
+  }
+  const formatDateTime = (value) => {
+    if (!value) return "—";
+    const date = parseDateTime(value);
+    return Number.isNaN(date.getTime())
+      ? String(value)
+      : date.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+  };
+  const toast = (message, type = "success", title = "") => {
+    const toastElement = document.createElement("div");
+    toastElement.className = `toast ${type === "error" ? "error" : ""}`;
+    toastElement.innerHTML = `${title ? `<b>${escapeHtml(title)}</b>` : ""}${escapeHtml(message)}`;
+    getElement("#toast-region").append(toastElement);
+    setTimeout(() => toastElement.remove(), 4800);
+  };
+  const showLoading = (
+    title,
+    copy = "Please wait while SAPLOGUARD processes your request.",
+  ) => {
+    getElement("#loading-title").textContent = title;
+    getElement("#loading-copy").textContent = copy;
+    getElement("#loading-overlay").classList.remove("hidden");
+  };
+  const hideLoading = () => getElement("#loading-overlay").classList.add("hidden");
+  async function withLoading(title, action, description) {
+    if (state.busy) return;
+    state.busy = true;
+    showLoading(title, description);
+    try {
+      return await action();
+    } catch (error) {
+      toast(error.message, "error", "Something needs attention");
+      throw error;
+    } finally {
+      hideLoading();
+      state.busy = false;
+    }
+  }
+  const getActivePlant = () =>
+    state.profiles.find((profile) => String(profile.id) === String(state.activeId)) || null;
+  const setStatus = (online, text = "") => {
+    document.body.dataset.connection = online ? "online" : "offline";
+    if (text) document.body.dataset.connectionMessage = text;
+  };
+  function populateProfiles() {
+    const select = getElement("#active-plant");
+    const selectedPlantId = state.activeId;
+    select.innerHTML =
+      `<option value="">Select a plant</option>` +
+      state.profiles
+        .map((profile) =>
+          `<option value="${profile.id}">${escapeHtml(profile.name)}${profile.species ? ` · ${escapeHtml(profile.species)}` : ""}</option>`,
+        )
+        .join("");
+    if (state.profiles.some((profile) => String(profile.id) === String(selectedPlantId)))
+      select.value = selectedPlantId;
+    else {
+      state.activeId = state.profiles[0] ? String(state.profiles[0].id) : "";
+      select.value = state.activeId;
+      localStorage.setItem("pg_active_plant", state.activeId);
+    }
+    const profileCount = getElement("#profile-count");
+    if (profileCount) profileCount.textContent = `${state.profiles.length} PLANT${state.profiles.length === 1 ? "" : "S"}`;
+    renderProfiles();
+    const selectedProfile = getActivePlant();
+    const helperPlant = getElement("#helper-plant-name");
+    if (helperPlant) helperPlant.textContent = selectedProfile ? `${selectedProfile.name}${selectedProfile.species ? ` · ${selectedProfile.species}` : ""}` : "No plant selected";
+    const saplocarePlant = getElement("#saplocare-plant");
+    if (saplocarePlant) saplocarePlant.textContent = selectedProfile ? `Selected plant: ${selectedProfile.name}` : "Selected plant: —";
+  }
+  function setMetric(id, value, unit = "") {
+    const target = getElement(`#${id}`);
+    if (target) target.innerHTML = `${escapeHtml(value)}<small>${escapeHtml(unit)}</small>`;
+  }
+  function calibratedMoisture(raw, profile) {
+    if (
+      raw == null ||
+      !profile ||
+      profile.moisture_min == null ||
+      profile.moisture_max == null ||
+      Number(profile.moisture_max) <= Number(profile.moisture_min)
+    )
+      return null;
+    return Math.max(
+      0,
+      Math.min(
+        100,
+        ((Number(profile.moisture_max) - Number(raw)) /
+          (Number(profile.moisture_max) - Number(profile.moisture_min))) *
+          100,
+      ),
+    );
+  }
+  function calculatePercentageChange(currentValue, previousValue) {
+    if (currentValue == null || previousValue == null) return "—";
+    if (Number(previousValue) === 0) return Number(currentValue) === 0 ? "0.0%" : "—";
+    const change = ((Number(currentValue) - Number(previousValue)) / Math.abs(Number(previousValue))) * 100;
+    return `${change > 0 ? "+" : ""}${change.toFixed(1)}%`;
+  }
+  function updateChangeIndicator(selector, changeText) {
+    const indicator = getElement(selector);
+    const changeValue = Number.parseFloat(changeText);
+    indicator.className = "reading-change";
+    if (!Number.isFinite(changeValue)) {
+      indicator.textContent = "Change —";
+      return;
+    }
+    if (changeValue > 0) {
+      indicator.classList.add("change-up");
+      indicator.textContent = `↑ ${Math.abs(changeValue).toFixed(1)}%`;
+    } else if (changeValue < 0) {
+      indicator.classList.add("change-down");
+      indicator.textContent = `↓ ${Math.abs(changeValue).toFixed(1)}%`;
+    } else {
+      indicator.textContent = "→ 0.0%";
+    }
+  }
+  function renderMetrics() {
+    const latestReading = state.latest || {};
+    const profile = getActivePlant();
+    const calibratedMoisturePercent = calibratedMoisture(latestReading.moisture, profile);
+
+    if (getElement("#metric-moisture")) {
+      setMetric("metric-moisture", calibratedMoisturePercent == null ? "—" : calibratedMoisturePercent.toFixed(1), "%");
+      setText("#moisture-sub", calibratedMoisturePercent == null ? "Calibration needed" : "Calibrated from profile");
+      setMetric("metric-light", formatValue(latestReading.light), "ADC");
+      setMetric("metric-temp", formatValue(state.weather?.temperature_c), "°C");
+      setMetric("metric-humidity", formatValue(state.weather?.humidity_percent), "%");
+    }
+
+    if (getElement("#monitor-moisture")) {
+      setText("#monitor-moisture", formatValue(latestReading.moisture));
+      setText("#monitor-moisture-pct", calibratedMoisturePercent == null ? "Uncalibrated ADC" : `${calibratedMoisturePercent.toFixed(1)}% calibrated`);
+      setText("#monitor-light", formatValue(latestReading.light));
+      setText("#weather-temp", state.weather ? `${Number(state.weather.temperature_c).toFixed(1)}°` : "—°");
+      setText("#weather-humidity", state.weather ? `${state.weather.humidity_percent}%` : "—%");
+      setText("#weather-time", state.weather?.time ? formatDateTime(state.weather.time) : "Not fetched");
+    }
+  }
+
+  function renderOverview(data) {
+    if (!getElement("#system-banner")) return;
+    state.latest = data.latest || state.latest;
+    state.hardware = data.hardware || state.hardware;
+    const selectedPlant = getActivePlant();
+    const score = data.score;
+    renderMetrics();
+    getElement("#overview-plant-name").textContent = selectedPlant?.name || "No plant selected";
+    getElement("#overview-plant-species").textContent =
+      selectedPlant?.species ||
+      (selectedPlant
+        ? "Species not recorded"
+        : "Create a profile to personalise monitoring.");
+    if (score && score.score != null) {
+      getElement("#suitability-value").innerHTML = `${score.score}<small>/100</small>`;
+      getElement("#suitability-value").dataset.score = score.score;
+      getElement("#score-ring-value").textContent = score.score;
+      getElement("#score-ring").style.background =
+        `conic-gradient(#347650 ${score.score * 3.6}deg,#E3E8EF 0deg)`;
+      getElement("#score-explain").textContent = score.explanation;
+    } else {
+      getElement("#suitability-value").innerHTML = `—<small>/100</small>`;
+      getElement("#suitability-value").dataset.score = "0";
+      getElement("#score-ring-value").textContent = "—";
+      getElement("#score-ring").style.background =
+        "conic-gradient(#E3E8EF 0deg,#E3E8EF 360deg)";
+      getElement("#score-explain").textContent =
+        "Configure care ranges and collect readings to calculate a score.";
+    }
+    const online = Boolean(state.hardware?.arduino_connected);
+    setStatus(
+      PGApi.connected(),
+      online
+        ? "Arduino logger online"
+        : "API connected · Arduino logger offline",
+    );
+    const banner = getElement("#system-banner");
+    if (online) {
+      banner.classList.add("hidden");
+    } else {
+      banner.classList.remove("hidden");
+      banner.querySelector("b").textContent = PGApi.connected()
+        ? "Arduino logger offline"
+        : "API not connected";
+      banner.querySelector("p").textContent = PGApi.connected()
+        ? "Start python main.py to receive sensor readings."
+        : "Start the API and Arduino logger to receive readings.";
+    }
+    const careEvents = (data.care_events || [])
+      .filter((event) => !/rescue plan|daily summary/i.test(event.event_type || ""))
+      .map((event) => ({ title: event.event_type, notes: event.notes || "Care event recorded", timestamp: event.timestamp }));
+    const commandEvents = (data.hardware_commands || []).map((command) => ({
+      title: `Hardware action · ${command.command}`,
+      notes: `${command.status}${command.result ? ` · ${command.result}` : ""}`,
+      timestamp: command.created_at,
+    }));
+    const sensorAlerts = (data.anomalies || []).map((anomaly) => ({
+      title: `Sensor alert · ${anomaly.sensor}`,
+      notes: anomaly.message,
+      timestamp: anomaly.timestamp,
+    }));
+    const recentEvents = [...careEvents, ...commandEvents, ...sensorAlerts]
+      .sort((first, second) => parseDateTime(second.timestamp).getTime() - parseDateTime(first.timestamp).getTime())
+      .slice(0, 5);
+    getElement("#recent-activity").innerHTML = recentEvents.length
+      ? recentEvents.map((event) =>
+          `<div class="activity-item"><div><b>${escapeHtml(event.title)}</b><p>${escapeHtml(event.notes)} · ${escapeHtml(formatDateTime(event.timestamp))}</p></div></div>`,
+        ).join("")
+      : '<div class="empty-line">No care events, hardware actions or sensor alerts recorded yet.</div>';
+    renderChanges();
+  }
+  function renderChanges() {
+    if (!getElement("#overview-change-moisture")) return;
+    const readings = state.readings || [];
+    if (readings.length < 2) {
+      updateChangeIndicator("#overview-change-moisture", "—");
+      updateChangeIndicator("#overview-change-light", "—");
+      return;
+    }
+    const firstReading = readings[0];
+    const latestReading = readings[readings.length - 1];
+    const profile = getActivePlant();
+    const firstMoisture = calibratedMoisture(firstReading.moisture, profile);
+    const latestMoisture = calibratedMoisture(latestReading.moisture, profile);
+    const moistureChange = calculatePercentageChange(latestMoisture ?? latestReading.moisture, firstMoisture ?? firstReading.moisture);
+    const lightChange = calculatePercentageChange(latestReading.light, firstReading.light);
+    updateChangeIndicator("#overview-change-moisture", moistureChange);
+    updateChangeIndicator("#overview-change-light", lightChange);
+  }
+
+  function getFilteredReadings() {
+    const selectedRange = getElement("#monitor-period")?.value || "24h";
+    const rangeHours = { "24h": 24, "7d": 24 * 7, "30d": 24 * 30 };
+    if (selectedRange === "all") return state.readings || [];
+    const maximumAge = (rangeHours[selectedRange] || 24) * 60 * 60 * 1000;
+    const cutoffTime = Date.now() - maximumAge;
+    return (state.readings || []).filter((reading) => {
+      const readingTime = parseDateTime(reading.timestamp).getTime();
+      return Number.isNaN(readingTime) || readingTime >= cutoffTime;
+    });
+  }
+
+  function renderMonitorDetails() {
+    if (state.page !== "monitoring") return;
+    const readings = getFilteredReadings();
+    const current = readings.length ? readings[readings.length - 1] : state.latest || {};
+    const previous = readings.length > 1 ? readings[readings.length - 2] : null;
+    const profile = getActivePlant();
+    const getRangeText = (minimum, maximum) => minimum == null || maximum == null ? "Not set" : `${minimum} – ${maximum} ADC`;
+    const getMinimumMaximum = (key) => {
+      const values = readings.map((reading) => Number(reading[key])).filter(Number.isFinite);
+      return values.length ? `${Math.min(...values)} / ${Math.max(...values)}` : "— / —";
+    };
+    getElement("#monitor-moisture").textContent = formatValue(current.moisture);
+    getElement("#monitor-moisture-pct").textContent = calibratedMoisture(current.moisture, profile) == null ? "Uncalibrated ADC" : `${calibratedMoisture(current.moisture, profile).toFixed(1)}% calibrated`;
+    getElement("#monitor-moisture-previous").textContent = formatValue(previous?.moisture);
+    getElement("#monitor-moisture-change").textContent = previous ? calculatePercentageChange(current.moisture, previous.moisture) : "—";
+    getElement("#monitor-moisture-minmax").textContent = getMinimumMaximum("moisture");
+    getElement("#monitor-moisture-range").textContent = getRangeText(profile?.moisture_min, profile?.moisture_max);
+    getElement("#monitor-moisture-sensor-state").textContent = state.hardware?.arduino_connected && current.moisture != null ? "Reporting" : "No live data";
+    getElement("#monitor-light-previous").textContent = formatValue(previous?.light);
+    getElement("#monitor-light-change").textContent = previous ? calculatePercentageChange(current.light, previous.light) : "—";
+    getElement("#monitor-light-minmax").textContent = getMinimumMaximum("light");
+    getElement("#monitor-light-range").textContent = getRangeText(profile?.light_min, profile?.light_max);
+    getElement("#monitor-light-sensor-state").textContent = state.hardware?.arduino_connected && current.light != null ? "Reporting" : "No live data";
+    getElement("#csv-record-count").textContent = `${state.readings.length} recorded sensor samples`;
+  }
+
+  function drawCharts() {
+    if (!window.Chart || state.page !== "monitoring") return;
+    const readings = getFilteredReadings();
+    const labels = readings.map((reading) => {
+      const readingTime = parseDateTime(reading.timestamp);
+      return Number.isNaN(readingTime.getTime()) ? "" : readingTime.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+    });
+    const chartOptions = {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: "#64748B", maxTicksLimit: 8, font: { size: 10 } } },
+        y: { grid: { color: "rgba(71, 85, 105, 0.14)" }, ticks: { color: "#64748B", font: { size: 10 } } },
+      },
+      elements: { line: { tension: 0.25 } },
+    };
+    const chartDetails = [
+      { canvasId: "#monitor-moisture-chart", stateKey: "moistureChart", label: "Moisture ADC", field: "moisture", border: "#347650" },
+      { canvasId: "#monitor-light-chart", stateKey: "lightChart", label: "Light ADC", field: "light", border: "#C98528" },
+    ];
+    chartDetails.forEach((details) => {
+      const canvas = getElement(details.canvasId);
+      if (!canvas) return;
+      const chartData = {
+        labels,
+        datasets: [{
+          label: details.label,
+          data: readings.map((reading) => reading[details.field]),
+          borderColor: details.border,
+          backgroundColor: "transparent",
+          pointRadius: 0,
+          borderWidth: 2,
+          fill: false,
+        }],
+      };
+      if (state[details.stateKey]) {
+        state[details.stateKey].data = chartData;
+        state[details.stateKey].update("none");
+      } else {
+        state[details.stateKey] = new Chart(canvas, { type: "line", data: chartData, options: chartOptions });
+      }
+    });
+    getElement("#monitor-chart-empty").classList.toggle("hidden", readings.length > 0);
+    renderMonitorDetails();
+  }
+
+  function renderIncidentReplay() {
+    if (state.page !== "monitoring") return;
+    const bundle = state.incidentReplay || {};
+    const rows = bundle.readings || [];
+    const slider = getElement("#replay-position");
+    const empty = getElement("#incident-empty");
+    if (!rows.length) {
+      slider.disabled = true;
+      slider.min = 0;
+      slider.max = 0;
+      getElement("#replay-time").textContent = "Waiting for data";
+      getElement("#replay-values").textContent = "Moisture — · Light —";
+      getElement("#incident-events").innerHTML =
+        '<div class="empty-line">No sensor or care events available yet.</div>';
+      empty.classList.remove("hidden");
+      if (state.incidentChart) {
+        state.incidentChart.destroy();
+        state.incidentChart = null;
+      }
+      return;
+    }
+    empty.classList.add("hidden");
+    slider.disabled = false;
+    slider.min = 0;
+    slider.max = rows.length - 1;
+    if (slider.dataset.initialized !== "yes") {
+      slider.value = String(rows.length - 1);
+      slider.dataset.initialized = "yes";
+    }
+    const index = Math.min(
+      Number(slider.value || rows.length - 1),
+      rows.length - 1,
+    );
+    slider.value = String(index);
+    const selected = rows[index];
+    getElement("#replay-time").textContent = formatDateTime(selected.timestamp);
+    getElement("#replay-values").textContent =
+      `Moisture ${formatValue(selected.moisture)} ADC · Light ${formatValue(selected.light)} ADC`;
+    const labels = rows.map((reading) => {
+      const readingTime = parseDateTime(reading.timestamp);
+      return Number.isNaN(readingTime.getTime())
+        ? ""
+        : readingTime.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+    });
+    const datasets = [
+      {
+        label: "Moisture ADC",
+        data: rows.map((reading) => reading.moisture),
+        borderColor: "#347650",
+        pointRadius: 0,
+        borderWidth: 2,
+        tension: 0.3,
+      },
+      {
+        label: "Light ADC",
+        data: rows.map((reading) => reading.light),
+        borderColor: "#C98528",
+        pointRadius: 0,
+        borderWidth: 2,
+        tension: 0.3,
+      },
+      {
+        label: "Replay position",
+        data: rows.map((reading, readingIndex) => readingIndex === index ? reading.moisture : null),
+        borderColor: "#BF555B",
+        backgroundColor: "#BF555B",
+        pointRadius: 4,
+        showLine: false,
+        yAxisID: "y",
+      },
+    ];
+    const canvas = getElement("#incident-chart");
+    if (state.incidentChart) {
+      state.incidentChart.data.labels = labels;
+      state.incidentChart.data.datasets = datasets;
+      state.incidentChart.update("none");
+    } else if (window.Chart && canvas)
+      state.incidentChart = new Chart(canvas, {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: {
+              display: true,
+              labels: { boxWidth: 8, font: { size: 9 } },
+            },
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: "#64748B", maxTicksLimit: 7, font: { size: 8 } },
+            },
+            y: { grid: { color: "rgba(71, 85, 105, 0.14)" }, ticks: { color: "#64748B", font: { size: 8 } } },
+          },
+          elements: { line: { tension: 0.3 } },
+        },
+      });
+    const events = [
+      ...(bundle.care_events || []).map((careEvent) => ({ ...careEvent, kind: "CARE" })),
+      ...(bundle.anomalies || []).map((anomaly) => ({
+        ...anomaly,
+        event_type: "Anomaly",
+        notes: anomaly.message,
+        kind: "DATA FLAG",
+      })),
+    ]
+      .sort((firstEvent, secondEvent) => parseDateTime(secondEvent.timestamp) - parseDateTime(firstEvent.timestamp))
+      .slice(0, 8);
+    getElement("#incident-events").innerHTML = events.length
+      ? events
+          .map((event) =>
+            `<div class="incident-event"><span class="incident-tag ${event.kind === "DATA FLAG" ? "flag" : ""}">${escapeHtml(event.kind)}</span><div><b>${escapeHtml(event.event_type || event.sensor || "Recorded event")}</b><p>${escapeHtml(event.notes || event.message || "Recorded event")}</p><small>${escapeHtml(formatDateTime(event.timestamp))}</small></div></div>`,
+          )
+          .join("")
+      : '<div class="empty-line">No care events or anomalies were recorded in this replay window.</div>';
+    getElement("#incident-note").textContent =
+      `${bundle.record_count || rows.length} recorded readings · ${bundle.care_events?.length || 0} care events · ${bundle.anomalies?.length || 0} rule-based flags. ${bundle.note || ""}`;
+  }
+  function renderReadingsTable() {
+    if (state.page !== "monitoring") return;
+    const signature = `${state.readings.length}:${state.readings[state.readings.length - 1]?.timestamp || ""}`;
+    if (signature === state.lastTableSignature) return;
+    state.lastTableSignature = signature;
+    const rows = state.readings;
+    getElement("#readings-table").innerHTML = rows.length
+      ? rows.slice().reverse().map((reading) => {
+          const recordedAt = escapeHtml(formatDateTime(reading.timestamp));
+          return [
+            `<tr><td>${recordedAt}</td><td>Soil moisture · ADC</td><td>${escapeHtml(formatValue(reading.moisture))}</td></tr>`,
+            `<tr><td>${recordedAt}</td><td>Light · ADC</td><td>${escapeHtml(formatValue(reading.light))}</td></tr>`,
+            `<tr><td>${recordedAt}</td><td>Fire sensor · digital</td><td>${escapeHtml(formatValue(reading.ir))}</td></tr>`,
+          ].join("");
+        }).join("")
+      : '<tr><td colspan="3" class="empty-cell">No readings available. Start the local logger.</td></tr>';
+  }
+  function renderFireStatus() {
+    const panel = getElement("#fire-status-panel");
+    if (!panel) return;
+    const signal = state.latest?.ir;
+    const connected = Boolean(state.hardware.arduino_connected);
+    const hasReading = signal === 0 || signal === 1;
+    const detected = signal === 0;
+
+    panel.classList.toggle("alert", connected && hasReading && detected);
+    getElement("#fire-status-icon").innerHTML = `<i data-lucide="${detected && connected ? "flame" : "shield-check"}"></i>`;
+    setText("#fire-signal-value", hasReading ? (detected ? "LOW · 0" : "HIGH · 1") : "—");
+    setText("#fire-last-seen", connected ? formatDateTime(state.latest?.timestamp) : "No live connection");
+    const signalCount = state.readings.filter((reading) => reading.ir === 0).length;
+    setText("#fire-signal-count", String(signalCount));
+    setText("#fire-auto-watering-status", state.hardware.auto_enabled ? "ON" : "OFF");
+
+    if (!connected || !hasReading) {
+      setText("#fire-status-title", connected ? "Waiting for fire sensor" : "Sensor offline");
+      setText("#fire-status-description", connected
+        ? "The Arduino is connected, but no valid fire-sensor input has been received yet."
+        : "Connect the Arduino and start the local logger to view the sensor state.");
+      setText("#fire-state-pill", "UNKNOWN");
+    } else if (detected) {
+      setText("#fire-status-title", "Fire detected");
+      setText("#fire-status-description", "The sensor output is LOW. Treat this as an alert and check the area safely.");
+      setText("#fire-state-pill", "ALERT");
+    } else {
+      setText("#fire-status-title", "No Fire detected");
+      setText("#fire-status-description", "The sensor output is HIGH. SAPLOGUARD is receiving normal digital input.");
+      setText("#fire-state-pill", "CLEAR");
+    }
+    refreshIcons();
+  }
+
+  async function refreshAll() {
+    if (!PGApi.connected()) {
+      setStatus(false);
+      return;
+    }
+    try {
+      const needsReadings = ["overview", "monitoring", "fire"].includes(state.page);
+      const readingLimit = state.page === "monitoring" ? 10000 : 300;
+      const [status, readings, profiles, replay] = await Promise.all([
+        PGApi.status(),
+        needsReadings ? PGApi.readings(readingLimit) : Promise.resolve({ items: [] }),
+        PGApi.profiles(),
+        state.page === "monitoring" ? PGApi.incidentReplay(state.activeId || null, 500).catch(() => null) : Promise.resolve(null),
+      ]);
+
+      state.hardware = status.hardware || {};
+      state.latest = status.latest || {};
+      state.readings = readings.items || [];
+      state.incidentReplay = replay;
+
+      const previousPlantId = state.activeId;
+      state.profiles = profiles.items || [];
+      populateProfiles();
+      if (previousPlantId !== state.activeId) localStorage.setItem("pg_active_plant", state.activeId);
+
+      if (state.page === "overview") {
+        const overview = await PGApi.overview(state.activeId || null, state.weather);
+        renderOverview(overview);
+      }
+      if (["overview", "monitoring"].includes(state.page)) renderMetrics();
+      if (state.page === "monitoring") {
+        renderMonitorDetails();
+        drawCharts();
+        renderReadingsTable();
+        renderIncidentReplay();
+      }
+      if (state.page === "fire") renderFireStatus();
+      setStatus(true, state.hardware.arduino_connected ? "Arduino logger online" : "API connected · logger offline");
+    } catch (error) {
+      setStatus(false, error.message);
+      const connectionResult = getElement("#connection-result");
+      if (connectionResult && /401|403/.test(error.message)) connectionResult.className = "connection-result error";
+    }
+  }
+
+  async function refreshHardware() {
+    if (!PGApi.connected() || state.page !== "watering") return;
+    const data = await PGApi.hardware();
+    state.hardware = data.state || {};
+    const hardwareState = state.hardware;
+    const pumpIsReady =
+      hardwareState.arduino_connected &&
+      hardwareState.pump_connected === true &&
+      hardwareState.mode === "PLANT_CARE";
+    getElement("#hardware-badge").textContent = hardwareState.arduino_connected
+      ? "ARDUINO ONLINE"
+      : "BRIDGE OFFLINE";
+    getElement("#hardware-badge").classList.toggle("online", !!hardwareState.arduino_connected);
+    getElement("#hw-arduino").textContent = hardwareState.arduino_connected ? "ONLINE" : "OFFLINE";
+    getElement("#hw-pump").textContent =
+      hardwareState.pump_connected === true
+        ? "CONFIGURED ON"
+        : hardwareState.pump_connected === false
+          ? "DISCONNECTED"
+          : "UNKNOWN";
+    getElement("#hw-mode").textContent = hardwareState.mode || "UNKNOWN";
+    getElement("#hw-pump-state").textContent = hardwareState.pump_status || "UNKNOWN";
+    getElement("#hw-auto").textContent = hardwareState.auto_enabled ? "ON" : "OFF";
+    getElement("#hw-moisture").textContent = formatValue(hardwareState.moisture_raw);
+    getElement("#water-now").disabled = !pumpIsReady;
+    getElement("#stop-pump").disabled = !hardwareState.arduino_connected;
+    getElement("#mode-care").disabled = !hardwareState.arduino_connected;
+    getElement("#mode-collection").disabled = !hardwareState.arduino_connected;
+    getElement("#auto-enable").disabled = !(
+      pumpIsReady &&
+      getElement("#auto-confirm").checked &&
+      Number(getElement("#auto-threshold").value) >= 1 &&
+      Number(getElement("#auto-threshold").value) <= 989 &&
+      !hardwareState.auto_enabled
+    );
+    getElement("#auto-disable").disabled = !(hardwareState.arduino_connected && hardwareState.auto_enabled);
+    getElement("#pump-ready-note").textContent = !hardwareState.arduino_connected
+      ? "Start python main.py and confirm Arduino connection."
+      : hardwareState.pump_connected !== true
+        ? "Arduino has not confirmed PUMP_CONNECTED = true. Verify the low-voltage hardware first."
+        : hardwareState.mode !== "PLANT_CARE"
+          ? "Switch to Plant Care Mode to enable supervised watering."
+          : "Ready for a supervised 1-second pulse. Confirm the plant needs water first.";
+    getElement("#command-table").innerHTML = data.commands?.length
+      ? data.commands
+          .map((command) =>
+            `<tr><td>${command.id}</td><td>${escapeHtml(command.command)}</td><td>${escapeHtml(command.status)}</td><td>${escapeHtml(command.result || "—")}</td><td>${escapeHtml(formatDateTime(command.created_at))}</td></tr>`,
+          )
+          .join("")
+      : '<tr><td colspan="5" class="empty-cell">No commands queued.</td></tr>';
+  }
+  function renderProfiles() {
+    const profileList = getElement("#profile-list");
+    if (!profileList) return;
+    if (state.profiles.length) {
+      profileList.innerHTML = state.profiles.map((profile) =>
+        `<button class="profile-list-item ${String(profile.id) === String(state.activeId) ? "selected" : ""}" data-profile-select="${profile.id}"><span class="profile-avatar"><i data-lucide="sprout"></i></span><span><b>${escapeHtml(profile.name)}</b><small>${escapeHtml(profile.species || "Species not recorded")} · ID ${profile.id}</small></span><i data-lucide="chevron-right"></i></button>`,
+      ).join("");
+    } else {
+      profileList.innerHTML = '<div class="empty-line">No plant profiles yet. Create your first one.</div>';
+    }
+    refreshIcons();
+  }
+
+  function fillProfileForm(profile = null) {
+    if (!getElement("#profile-form")) return;
+    getElement("#profile-id").value = profile?.id || "";
+    getElement("#profile-form-title").textContent = profile
+      ? "Edit plant profile"
+      : "Create a profile";
+    const map = {
+      name: "profile-name",
+      species: "profile-species",
+      location: "profile-location",
+      notes: "profile-notes",
+      moisture_min: "profile-moisture-min",
+      moisture_max: "profile-moisture-max",
+      light_min: "profile-light-min",
+      light_max: "profile-light-max",
+      temperature_min: "profile-temperature-min",
+      temperature_max: "profile-temperature-max",
+      humidity_min: "profile-humidity-min",
+      humidity_max: "profile-humidity-max",
+    };
+    Object.entries(map).forEach(([fieldName, elementId]) => {
+      getElement(`#${elementId}`).value = profile?.[fieldName] ?? "";
+    });
+  }
+  function profilePayload() {
+    const readNumberField = (elementId) => {
+      const fieldValue = getElement(`#${elementId}`).value.trim();
+      return fieldValue === "" ? null : Number(fieldValue);
+    };
+    return {
+      name: getElement("#profile-name").value.trim(),
+      species: getElement("#profile-species").value.trim(),
+      location: getElement("#profile-location").value.trim(),
+      notes: getElement("#profile-notes").value.trim(),
+      moisture_min: readNumberField("profile-moisture-min"),
+      moisture_max: readNumberField("profile-moisture-max"),
+      light_min: readNumberField("profile-light-min"),
+      light_max: readNumberField("profile-light-max"),
+      temperature_min: readNumberField("profile-temperature-min"),
+      temperature_max: readNumberField("profile-temperature-max"),
+      humidity_min: readNumberField("profile-humidity-min"),
+      humidity_max: readNumberField("profile-humidity-max"),
+    };
+  }
+  async function renderPassport() {
+    if (!getElement("#passport-sheet") || !state.activeId) return;
+    const passportData = await PGApi.passport(state.activeId, state.weather);
+    const plantProfile = passportData.profile;
+    const latestReadings = passportData.latest_readings_raw || {};
+    const suitability = passportData.environmental_suitability;
+    getElement("#passport-name").textContent = plantProfile.name;
+    getElement("#passport-species").textContent = plantProfile.species || "Species not recorded";
+    getElement("#passport-id").textContent = `PG-${String(plantProfile.id).padStart(4, "0")}`;
+    getElement("#passport-location").textContent = plantProfile.location || "Not recorded";
+    getElement("#passport-last-seen").textContent = formatDateTime(latestReadings.timestamp);
+    getElement("#passport-moisture").textContent = formatValue(latestReadings.moisture);
+    getElement("#passport-light").textContent = formatValue(latestReadings.light);
+    getElement("#passport-temp").textContent = state.weather
+      ? `${state.weather.temperature_c} °C · outdoor`
+      : "Not fetched";
+    getElement("#passport-humidity").textContent = state.weather
+      ? `${state.weather.humidity_percent}% · outdoor`
+      : "Not fetched";
+    getElement("#passport-score").textContent = suitability?.score ?? "—";
+    getElement("#passport-score-copy").textContent =
+      suitability?.explanation || "Configure care targets and readings to calculate a score.";
+
+    const careTargets = [
+      { label: "Moisture ADC", minimum: "moisture_min", maximum: "moisture_max", unit: "" },
+      { label: "Light ADC", minimum: "light_min", maximum: "light_max", unit: "" },
+      { label: "Temperature", minimum: "temperature_min", maximum: "temperature_max", unit: "°C" },
+      { label: "Humidity", minimum: "humidity_min", maximum: "humidity_max", unit: "%" },
+    ];
+    const configuredTargets = careTargets.filter((target) =>
+      plantProfile[target.minimum] != null && plantProfile[target.maximum] != null,
+    );
+    getElement("#passport-target-list").innerHTML = configuredTargets.length
+      ? configuredTargets.map((target) =>
+          `<div class="target-chip"><span>${target.label}</span><b>${plantProfile[target.minimum]} – ${plantProfile[target.maximum]} ${target.unit}</b></div>`,
+        ).join("")
+      : '<span class="empty-line">No target ranges configured.</span>';
+    state.passportData = passportData;
+  }
+
+  async function loadHistory() {
+    if (!getElement("#case-history")) return;
+    if (!state.activeId) {
+      getElement("#case-history").innerHTML = '<div class="empty-line">Select a plant profile to view its case history.</div>';
+      state.saplocareDueTime = null;
+      setText("#saplocare-last-analysis", "Not available");
+      updateSaplocareReminder();
+      return;
+    }
+    const data = await PGApi.history(state.activeId);
+    const items = data.items || [];
+    state.phytocareHistory = items;
+    const latestPhotoAnalysis = items.find((item) => item.assessment_type === "phytocare_scan") || null;
+    setText("#saplocare-last-analysis", latestPhotoAnalysis ? formatDateTime(latestPhotoAnalysis.timestamp) : "Not available");
+    state.saplocareDueTime = latestPhotoAnalysis?.timestamp
+      ? parseDateTime(latestPhotoAnalysis.timestamp).getTime() + 6 * 60 * 60 * 1000
+      : null;
+    updateSaplocareReminder();
+
+    getElement("#case-history").innerHTML = items.length
+      ? `<div class="table-scroll"><table class="saplocare-history-table"><thead><tr><th>Date &amp; time</th><th>Analysis</th><th>Record</th></tr></thead><tbody>${items.map((item) => {
+          const analysisType = escapeHtml((item.assessment_type || "assessment").replaceAll("_", " "));
+          const timestamp = escapeHtml(formatDateTime(item.timestamp));
+          const result = escapeHtml(item.result || "No text result was stored.");
+          return `<tr><td>${timestamp}</td><td>${analysisType}</td><td><details><summary>View findings</summary><p>${result}</p><small>Assessment text stored · original photo not retained by this backend</small></details></td></tr>`;
+        }).join("")}</tbody></table></div>`
+      : '<div class="empty-line">No Saplocare cases have been saved for this plant yet.</div>';
+  }
+
+  function updateSaplocareReminder() {
+    if (!getElement("#saplocare-next-analysis")) return;
+    if (!state.saplocareDueTime) {
+      setText("#saplocare-next-analysis", "No saved photo analysis yet. Upload a plant photograph to begin the monitoring cycle.");
+      setText("#saplocare-monitor-status", "WAITING FOR PHOTO");
+      return;
+    }
+    const timeRemaining = state.saplocareDueTime - Date.now();
+    if (timeRemaining > 0) {
+      setText("#saplocare-next-analysis", `Next photo analysis due around ${formatDateTime(new Date(state.saplocareDueTime))}.`);
+      setText("#saplocare-monitor-status", "WITHIN 6-HOUR WINDOW");
+    } else {
+      setText("#saplocare-next-analysis", "Six hours have passed. Upload a new plant photograph to continue monitoring.");
+      setText("#saplocare-monitor-status", "NEW PHOTO DUE");
+    }
+  }
+
+  async function loadCareTimeline() {
+    if (!getElement("#care-timeline") || !state.activeId) return;
+    const data = await PGApi.careEvents(state.activeId);
+    const items = data.items || [];
+    getElement("#care-timeline").innerHTML = items.length
+      ? items
+          .map(
+            (e) =>
+              `<div class="timeline-entry"><span><i data-lucide="sprout"></i></span><div><b>${escapeHtml(e.event_type)}</b><p>${escapeHtml(e.notes || "No additional notes")}</p><small>${escapeHtml(formatDateTime(e.timestamp))}</small></div></div>`,
+          )
+          .join("")
+      : '<div class="empty-line">No care events recorded yet.</div>';
+    refreshIcons();
+  }
+  async function loadAiTools() {
+    if (!getElement("#anomaly-list")) return;
+    const anomalies = await PGApi.anomalies();
+    const items = anomalies.items || [];
+    getElement("#anomaly-count").innerHTML = `${items.length}<small> findings</small>`;
+    getElement("#anomaly-list").innerHTML = items.length
+      ? items.slice(-8).reverse().map((item) =>
+          `<div class="anomaly-item"><i></i><div><p>${escapeHtml(item.message)}</p><small>${escapeHtml(item.sensor)} · ${escapeHtml(formatDateTime(item.timestamp))}</small></div></div>`
+        ).join("")
+      : '<div class="empty-line">No anomalies detected in the inspected history.</div>';
+  }
+
+  async function doCommand(action, extra = {}) {
+    try {
+      const result = await PGApi.command({ action, ...extra });
+      toast(`Command #${result.command_id} queued: ${result.command}`);
+      await refreshHardware();
+    } catch (error) {
+      toast(error.message, "error", "Command not sent");
+    }
+  }
+  function filePreview(input, target, button) {
+    if (!input) return;
+    input.addEventListener("change", () => {
+      const file = input.files?.[0];
+      if (button) button.disabled = !file;
+      if (target) {
+        const holder = getElement(target);
+        holder.innerHTML = "";
+        if (file) {
+          const img = document.createElement("img");
+          img.src = URL.createObjectURL(file);
+          img.alt = "Selected plant photograph";
+          holder.append(img);
+          holder.classList.add("show");
+        } else holder.classList.remove("show");
+      }
+    });
+  }
+  function showResult(card, target, text) {
+    getElement(target).textContent = text || "No displayable result was returned.";
+    getElement(card).classList.remove("hidden");
+  }
+  function doctorTab(name) {
+    getElements(".doctor-tab").forEach((b) =>
+      b.classList.toggle("active", b.dataset.doctorTab === name),
+    );
+    ["scan", "compare", "rescue", "history"].forEach((n) =>
+      getElement(`#doctor-${n}`).classList.toggle("hidden", n !== name),
+    );
+  }
+  function appendChat(role, text) {
+    const item = document.createElement("div");
+    item.className = `chat-message ${role === "user" ? "user-message" : "assistant-message"}`;
+    const avatar = document.createElement("span");
+    avatar.className = "chat-avatar";
+    avatar.innerHTML = role === "user" ? "You" : '<i data-lucide="sprout"></i>';
+    const body = document.createElement("div");
+    const small = document.createElement("small");
+    small.textContent = role === "user" ? "YOU" : "HELPER · ASSISTANT";
+    const p = document.createElement("p");
+    p.textContent = text;
+    body.append(small, p);
+    item.append(avatar, body);
+    getElement("#chat-window").append(item);
+    getElement("#chat-window").scrollTop = getElement("#chat-window").scrollHeight;
+    refreshIcons();
+  }
+
+  // Navigation uses normal links. Dropdowns only reveal their own menu.
+  getElements(".nav-dropdown-button").forEach((button) => {
+    button.addEventListener("click", () => {
+      const dropdown = button.closest(".nav-dropdown");
+      const isOpen = dropdown.classList.toggle("open");
+      button.setAttribute("aria-expanded", String(isOpen));
+    });
+  });
+  getElement("#menu-toggle")?.addEventListener("click", () => getElement("#site-nav").classList.toggle("open"));
+  getElements("#site-nav a[href]").forEach((link) => link.addEventListener("click", () => getElement("#site-nav").classList.remove("open")));
+  getElement("#monitor-period")?.addEventListener("change", () => {
+    renderMonitorDetails();
+    drawCharts();
+  });
+  getElement("#active-plant")?.addEventListener("change", async (e) => {
+    state.activeId = e.target.value;
+    localStorage.setItem("pg_active_plant", state.activeId);
+    const scanButton = getElement("#run-scan");
+    if (scanButton) scanButton.disabled = !(getElement("#scan-photo")?.files[0] && state.activeId);
+    const compareButton = getElement("#compare-photos");
+    if (compareButton) compareButton.disabled = !(
+      getElement("#before-photo")?.files[0] &&
+      getElement("#after-photo")?.files[0] &&
+      state.activeId
+    );
+    await refreshAll();
+    if (state.page === "plants") fillProfileForm(getActivePlant());
+    if (state.page === "phytocare") loadHistory().catch(() => {});
+    if (state.page === "ai-hub") {
+      loadCareTimeline().catch(() => {});
+      loadAiTools().catch(() => {});
+    }
+    if (state.page === "passport") renderPassport().catch(() => {});
+  });
+  getElement("#refresh-data")?.addEventListener("click", () =>
+    refreshAll().then(() => toast("Readings refreshed.")),
+  );
+  getElement("#generate-summary")?.addEventListener("click", async () => {
+    try {
+      const d = await withLoading(
+        "Preparing a plant activity summary",
+        () => PGApi.changeSummary(state.activeId || 0),
+        "Reviewing recent sensor readings, care notes and data-quality flags.",
+      );
+      getElement("#change-summary-result").textContent =
+        d.result || "No summary returned.";
+      getElement("#change-summary-result").classList.remove("hidden");
+    } catch (_) {}
+  });
+  getElement("#fetch-weather")?.addEventListener("click", async () => {
+    try {
+      const data = await withLoading("Fetching local weather", () => PGApi.weather(), "Retrieving the current external weather snapshot.");
+      state.weather = data;
+      localStorage.setItem("pg_weather", JSON.stringify(data));
+      renderMetrics();
+      toast("Outdoor weather updated.");
+    } catch (e) {
+      toast(e.message, "error", "Weather unavailable");
+    }
+  });
+  getElement("#export-csv")?.addEventListener("click", () => {
+    if (!state.readings.length) {
+      toast("There are no readings to export.", "error");
+      return;
+    }
+    const columnNames = ["timestamp", "moisture", "light", "ir"];
+    const csvLines = [
+      columnNames.join(","),
+      ...state.readings.map((reading) =>
+        columnNames.map((columnName) => JSON.stringify(reading[columnName] ?? "")).join(","),
+      ),
+    ];
+    const downloadLink = document.createElement("a");
+    downloadLink.href = URL.createObjectURL(
+      new Blob([csvLines.join("\n")], { type: "text/csv" }),
+    );
+    downloadLink.download = "saploguard_readings.csv";
+    downloadLink.click();
+    URL.revokeObjectURL(downloadLink.href);
+  });
+  getElement("#new-profile-btn")?.addEventListener("click", () => {
+    fillProfileForm();
+    getElement("#profile-form-panel").scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  });
+  getElement("#clear-profile")?.addEventListener("click", () => fillProfileForm());
+  getElement("#profile-list")?.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-profile-select]");
+    if (!button) return;
+    const p = state.profiles.find(
+      (x) => String(x.id) === button.dataset.profileSelect,
+    );
+    state.activeId = String(p.id);
+    localStorage.setItem("pg_active_plant", state.activeId);
+    getElement("#active-plant").value = state.activeId;
+    fillProfileForm(p);
+    renderProfiles();
+    refreshAll();
+  });
+  getElement("#profile-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const data = profilePayload();
+      const id = getElement("#profile-id").value;
+      const result = await withLoading("Saving plant profile", () =>
+        id ? PGApi.updateProfile(id, data) : PGApi.createProfile(data),
+      );
+      const saved = result.item;
+      await refreshAll();
+      if (saved) {
+        state.activeId = String(saved.id);
+        localStorage.setItem("pg_active_plant", state.activeId);
+        getElement("#active-plant").value = state.activeId;
+      }
+      fillProfileForm();
+      toast("Plant profile saved.");
+    } catch (error) {
+      /* toast is handled by withLoading for API calls */
+    }
+  });
+  filePreview(getElement("#profile-photo"), null, getElement("#detect-profile"));
+  getElement("#detect-profile")?.addEventListener("click", async () => {
+    const file = getElement("#profile-photo").files[0];
+    if (!file) return;
+    try {
+      const data = await withLoading(
+        "Identifying your plant",
+        () => PGApi.detectProfile(file),
+        "Gemini is examining the photograph and suggesting horticultural ranges.",
+      );
+      const s = data.suggestions || {};
+      if (s.error) throw new Error(s.error);
+      const fields = {
+        species: "profile-species",
+        notes: "profile-notes",
+        temperature_min: "profile-temperature-min",
+        temperature_max: "profile-temperature-max",
+        humidity_min: "profile-humidity-min",
+        humidity_max: "profile-humidity-max",
+      };
+      Object.entries(fields).forEach(([key, id]) => {
+        if (s[key] != null) getElement(`#${id}`).value = s[key];
+      });
+      toast("Suggestions filled in. Review every value before saving.");
+    } catch (e) {
+      toast(e.message, "error", "AI profile detection failed");
+    }
+  });
+
+  // Connection settings
+  const apiUrlField = getElement("#api-url");
+  const apiTokenField = getElement("#api-token");
+  if (apiUrlField) apiUrlField.value = PGApi.base();
+  if (apiTokenField) apiTokenField.value = PGApi.token();
+  getElement("#connection-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = getElement("#api-url").value.trim();
+    const token = getElement("#api-token").value.trim();
+    if (!url || !token) return;
+    PGApi.setConnection(url, token);
+    getElement("#connection-result").className = "connection-result";
+    getElement("#connection-result").innerHTML =
+      '<i data-lucide="loader-circle"></i><span>Checking the backend and validating your access token…</span>';
+    refreshIcons();
+    try {
+      await PGApi.status();
+      getElement("#connection-result").className = "connection-result connected";
+      getElement("#connection-result").innerHTML =
+        `<i data-lucide="check-circle-2"></i><span>Connected. Read-only live data is available. ${PGApi.authorized() ? "Operator actions are unlocked." : "Add an operator token to enable AI and controls."}</span>`;
+      toast("Local backend connected.");
+      await refreshAll();
+    } catch (error) {
+      getElement("#connection-result").className = "connection-result error";
+      getElement("#connection-result").innerHTML =
+        `<i data-lucide="alert-circle"></i><span>${escapeHtml(error.message)}</span>`;
+      setStatus(false);
+    }
+    refreshIcons();
+  });
+  getElement("#disconnect-api")?.addEventListener("click", () => {
+    PGApi.clearConnection();
+    getElement("#api-token").value = "";
+    setStatus(false);
+    getElement("#connection-result").className = "connection-result";
+    getElement("#connection-result").innerHTML =
+      '<i data-lucide="info"></i><span>Disconnected from the local backend.</span>';
+    toast("Backend disconnected.");
+    refreshIcons();
+  });
+  getElement("#copy-deploy")?.addEventListener("click", () => {
+    const text =
+      "Vercel project root: frontend/\nBuild command: none\nOutput directory: .\nAdd your Vercel origin to PHYTOGUARD_ALLOWED_ORIGINS in the laptop .env. Keep PHYTOGUARD_API_TOKEN private. Start python main.py and uvicorn backend.api:app --host 127.0.0.1 --port 8000. Use an authenticated HTTPS tunnel; do not expose port 8000 directly.";
+    navigator.clipboard
+      ?.writeText(text)
+      .then(() => toast("Deployment notes copied."))
+      .catch(() => toast(text));
+  });
+
+  // Watering commands and safeguards
+  getElement("#mode-care")?.addEventListener("click", () => doCommand("care"));
+  getElement("#mode-collection")?.addEventListener("click", () =>
+    doCommand("collection"),
+  );
+  getElement("#water-now")?.addEventListener("click", () => {
+    if (
+      confirm(
+        "Send a supervised 1-second watering pulse? Confirm that the plant actually needs water.",
+      )
+    )
+      doCommand("water");
+  });
+  getElement("#stop-pump")?.addEventListener("click", () => doCommand("stop"));
+  getElement("#auto-threshold")?.addEventListener("input", () =>
+    refreshHardware().catch(() => {}),
+  );
+  getElement("#auto-confirm")?.addEventListener("change", () =>
+    refreshHardware().catch(() => {}),
+  );
+  getElement("#auto-enable")?.addEventListener("click", () => {
+    if (
+      confirm(
+        "Enable automatic watering using this calibrated threshold? Keep the probe fixed in the soil and supervise operation.",
+      )
+    )
+      doCommand("auto_on", {
+        threshold: Number(getElement("#auto-threshold").value),
+        calibrated: getElement("#auto-confirm").checked,
+      });
+  });
+  getElement("#auto-disable")?.addEventListener("click", () => doCommand("auto_off"));
+
+  // PHYTOCARE and identification uploads
+  filePreview(getElement("#scan-photo"), "#scan-preview", getElement("#run-scan"));
+  filePreview(getElement("#identify-photo"), "#identify-preview", getElement("#identify-plant"));
+  getElement("#scan-photo")?.addEventListener(
+    "change",
+    () =>
+      (getElement("#run-scan").disabled = !(
+        getElement("#scan-photo").files[0] && state.activeId
+      )),
+  );
+  getElements(".doctor-tab").forEach((b) =>
+    b.addEventListener("click", () => doctorTab(b.dataset.doctorTab)),
+  );
+  getElement("#run-scan")?.addEventListener("click", async () => {
+    const file = getElement("#scan-photo").files[0];
+    if (!file || !state.activeId) {
+      toast("Select a plant profile and photograph first.", "error");
+      return;
+    }
+    try {
+      const d = await withLoading(
+        "Saplocare is examining your plant",
+        () => PGApi.scan(state.activeId, file),
+        "Comparing visible symptoms with your plant profile and latest sensor readings.",
+      );
+      showResult("#scan-result", "#scan-result-text", d.result);
+      await loadHistory();
+      toast("Saplocare assessment complete.");
+    } catch (_) {}
+  });
+  getElement("#before-photo")?.addEventListener("change", () => {
+    const f = getElement("#before-photo").files[0];
+    const img = getElement("#before-preview");
+    img.src = f ? URL.createObjectURL(f) : "";
+    img.closest(".upload-zone").classList.toggle("has-image", !!f);
+    getElement("#compare-photos").disabled = !(
+      getElement("#before-photo").files[0] &&
+      getElement("#after-photo").files[0] &&
+      state.activeId
+    );
+  });
+  getElement("#after-photo")?.addEventListener("change", () => {
+    const f = getElement("#after-photo").files[0];
+    const img = getElement("#after-preview");
+    img.src = f ? URL.createObjectURL(f) : "";
+    img.closest(".upload-zone").classList.toggle("has-image", !!f);
+    getElement("#compare-photos").disabled = !(
+      getElement("#before-photo").files[0] &&
+      getElement("#after-photo").files[0] &&
+      state.activeId
+    );
+  });
+  getElement("#compare-photos")?.addEventListener("click", async () => {
+    try {
+      const d = await withLoading(
+        "Comparing plant recovery",
+        () =>
+          PGApi.compare(
+            state.activeId,
+            getElement("#before-photo").files[0],
+            getElement("#after-photo").files[0],
+          ),
+        "Looking for visible changes between the two photographs.",
+      );
+      showResult("#compare-result", "#compare-result-text", d.result);
+      toast("Photo comparison complete.");
+    } catch (_) {}
+  });
+  getElement("#generate-rescue")?.addEventListener("click", async () => {
+    if (!state.activeId) {
+      toast("Select a plant profile first.", "error");
+      return;
+    }
+    try {
+      const d = await withLoading(
+        "Preparing your plant rescue plan",
+        () => PGApi.rescue(state.activeId),
+        "Reviewing sensor readings, care history and previous assessments.",
+      );
+      showResult("#rescue-result", "#rescue-result-text", d.result);
+      toast("Rescue plan generated.");
+    } catch (_) {}
+  });
+  getElement("#refresh-history")?.addEventListener("click", () =>
+    loadHistory()
+      .then(() => toast("Case history refreshed."))
+      .catch((e) => toast(e.message, "error")),
+  );
+  getElement("#replay-position")?.addEventListener("input", () => renderIncidentReplay());
+  getElement("#identify-plant")?.addEventListener("click", async () => {
+    const file = getElement("#identify-photo").files[0];
+    if (!file) return;
+    try {
+      const d = await withLoading(
+        "Identifying your plant",
+        () => PGApi.identify(file),
+        "Gemini is analysing the plant photograph.",
+      );
+      showResult("#identify-result", "#identify-result-text", d.result);
+      toast("Identification returned. Review its confidence and evidence.");
+    } catch (_) {}
+  });
+  // Assistant conversation
+  getElements(".suggestion").forEach((b) =>
+    b.addEventListener("click", () => {
+      getElement("#assistant-question").value = b.dataset.question;
+      getElement("#assistant-question").focus();
+    }),
+  );
+  getElement("#assistant-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const question = getElement("#assistant-question").value.trim();
+    if (!question) return;
+    getElement("#assistant-question").value = "";
+    appendChat("user", question);
+    const submit = getElement(".send-button");
+    submit.disabled = true;
+    try {
+      const data = await PGApi.assistant({
+        question,
+        plant_id: state.activeId ? Number(state.activeId) : null,
+        weather: state.weather,
+      });
+      appendChat(
+        "assistant",
+        data.answer || "No displayable answer was returned.",
+      );
+    } catch (error) {
+      appendChat(
+        "assistant",
+        `I couldn't reach the plant-care service: ${error.message}`,
+      );
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  getElement("#assistant-question")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      getElement("#assistant-form").requestSubmit();
+    }
+  });
+  getElement("#care-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.activeId) {
+      toast("Select a plant profile first.", "error");
+      return;
+    }
+    try {
+      await PGApi.addCareEvent({
+        plant_id: Number(state.activeId),
+        event_type: getElement("#care-type").value,
+        notes: getElement("#care-notes").value.trim(),
+      });
+      getElement("#care-notes").value = "";
+      await loadCareTimeline();
+      toast("Care event saved.");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
+  getElement("#download-passport")?.addEventListener("click", async () => {
+    if (!state.activeId) {
+      toast("Select a plant profile first.", "error");
+      return;
+    }
+    try {
+      const data = await PGApi.passport(state.activeId, state.weather);
+      const blob = new Blob(
+        [JSON.stringify({ passport_version: 1, ...data }, null, 2)],
+        { type: "application/json" },
+      );
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `saploguard-plant-${state.activeId}-passport.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (e) {
+      toast(e.message, "error");
+    }
+  });
+  getElements("[data-copy]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const text = getElement(`#${b.dataset.copy}`).innerText;
+      navigator.clipboard
+        ?.writeText(text)
+        .then(() => toast("Report copied."))
+        .catch(() => toast("Clipboard access unavailable.", "error"));
+    }),
+  );
+
+  refreshIcons();
+  if (state.page === "plants") fillProfileForm();
+  if (PGApi.connected()) {
+    refreshAll().then(() => {
+      if (state.page === "watering") refreshHardware().catch(() => {});
+      if (state.page === "phytocare" && state.activeId) loadHistory().catch(() => {});
+      if (state.page === "ai-hub" && state.activeId) {
+        loadCareTimeline().catch(() => {});
+        loadAiTools().catch(() => {});
+      }
+      if (state.page === "passport" && state.activeId) renderPassport().catch(() => {});
+    });
+  }
+  const pollingInterval = state.page === "monitoring" ? 20000 : 4000;
+  setInterval(updateSaplocareReminder, 60000);
+  state.pollTimer = setInterval(() => {
+    if (PGApi.connected()) {
+      refreshAll();
+      refreshHardware().catch(() => {});
+    }
+  }, pollingInterval);
+})();

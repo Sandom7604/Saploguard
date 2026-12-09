@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="#F1F4F7" name="theme-color"/>
+<meta content="Live sensor readings, plant monitoring, watering controls and AI-assisted plant care with SAPLOGUARD." name="description"/>
+<meta content="saploguard, Saploguard, SAPLOGUARD, AI plant monitoring, smart plant care, soil moisture monitoring, plant health, IoT gardening" name="keywords"/>
+<link href="https://saploguard.vercel.app/plant-profiles" rel="canonical"/>
+<meta content="website" property="og:type"/>
+<meta content="Saploguard" property="og:site_name"/>
+<meta content="https://saploguard.vercel.app/plant-profiles" property="og:url"/>
+<meta content="Plant Profiles — SAPLOGUARD" property="og:title"/>
+<meta content="Monitor plant conditions, understand sensor data and explore AI-assisted plant care with SAPLOGUARD." property="og:description"/>
+<meta content="SAPLOGUARD" name="application-name"/>
+<title>Plant Profiles — SAPLOGUARD</title>
+<link href="css/style.css" rel="stylesheet"/>
+<link href="css/dashboard-dark.css" rel="stylesheet"/>
+<link href="css/dashboard-plain.css" rel="stylesheet"/>
+<link href="css/saploguard-palette.css" rel="stylesheet"/>
+<link href="css/saploguard-panels.css" rel="stylesheet"/>
+<link href="css/saploguard-organic.css" rel="stylesheet"/>
+</head>
+<body data-page="plants">
+<div class="app-shell">
+<header class="site-header" id="sidebar">
+<div class="brand-row">
+<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
+<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
+</div>
+<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<a class="nav-item" href="index.html">Overview</a>
+<a class="nav-item" href="monitoring.html">Monitoring</a>
+<a class="nav-item" href="fire-detection.html">Fire Detection</a>
+<a class="nav-item" href="watering.html">Watering</a>
+<div class="nav-dropdown">
+<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<div class="dropdown-menu">
+<a class="" href="helper.html">Helper</a>
+<a class="" href="saplocare.html">Saplocare</a>
+</div>
+</div>
+<a aria-current="page" class="nav-item active" href="plant-profiles.html">Plant Profiles</a>
+<div class="nav-dropdown">
+<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<div class="dropdown-menu">
+<a class="" href="digital-passport.html">Digital Passport</a>
+<a class="" href="settings.html">Settings</a>
+</div>
+</div>
+</nav>
+<div class="header-plant-select">
+<label for="active-plant">Active plant</label>
+<select id="active-plant"><option value="">Select a plant</option></select>
+</div>
+</header>
+<main class="main-area">
+<div class="page-wrap">
+<section class="page active" id="page-plants">
+<div class="page-title-row">
+<div>
+
+<h1>Plant profiles</h1>
+<p class="page-intro">Give every plant its own identity and care context.</p><p class="fine-print profile-capability-note">AI photo detection can suggest species, notes, temperature and humidity. Sensor ADC calibration still needs real measurements. The current API has no profile-image storage or delete endpoint.</p>
+</div><button class="button button-primary" id="new-profile-btn"><i data-lucide="plus"></i> New
+              profile</button>
+</div>
+<div class="profiles-layout">
+<article class="panel profile-list-panel">
+<div class="panel-heading">
+<div><span class="section-index">Your collection</span>
+<h3>Saved plants</h3>
+</div><span class="subtle-tag" id="profile-count">0 PLANTS</span>
+</div>
+<div class="profile-list" id="profile-list">
+<div class="empty-line">No plant profiles yet. Create your first one.</div>
+</div>
+</article>
+<article class="panel profile-form-panel" id="profile-form-panel">
+<div class="panel-heading">
+<div><span class="section-index">Plant identity</span>
+<h3 id="profile-form-title">Create a profile</h3>
+<p>AI can suggest species and care ranges from a photo.</p>
+</div><span class="form-mark"><i data-lucide="sprout"></i></span>
+</div>
+<form id="profile-form"><input id="profile-id" type="hidden"/>
+<div class="form-grid"><label class="field span-2"><span>PLANT NAME *</span><input id="profile-name" maxlength="100" placeholder="e.g. Living-room Money Plant" required=""/></label><label class="field span-2"><span>SPECIES</span><input id="profile-species" placeholder="Epipremnum aureum"/></label><label class="field span-2"><span>LOCATION</span><input id="profile-location" placeholder="Near an east-facing window"/></label>
+<div class="field-group-title span-2">Sensor calibration <small>Enter measured ADC endpoints
+                      only</small></div><label class="field"><span>Moisture min · wet ADC</span><input id="profile-moisture-min" max="1023" min="0" placeholder="Not set" type="number"/></label><label class="field"><span>Moisture max · dry ADC</span><input id="profile-moisture-max" max="1023" min="0" placeholder="Not set" type="number"/></label><label class="field"><span>Light min ·
+                      ADC</span><input id="profile-light-min" max="1023" min="0" placeholder="Not set" type="number"/></label><label class="field"><span>Light max · ADC</span><input id="profile-light-max" max="1023" min="0" placeholder="Not set" type="number"/></label>
+<div class="field-group-title span-2">CARE TARGETS <small>AI suggestions must be reviewed</small>
+</div><label class="field"><span>TEMPERATURE MIN · °C</span><input id="profile-temperature-min" max="60" min="-10" placeholder="Not set" step="0.5" type="number"/></label><label class="field"><span>TEMPERATURE MAX · °C</span><input id="profile-temperature-max" max="60" min="-10" placeholder="Not set" step="0.5" type="number"/></label><label class="field"><span>HUMIDITY
+                      MIN · %</span><input id="profile-humidity-min" max="100" min="0" placeholder="Not set" step="0.5" type="number"/></label><label class="field"><span>HUMIDITY MAX · %</span><input id="profile-humidity-max" max="100" min="0" placeholder="Not set" step="0.5" type="number"/></label><label class="field span-2"><span>CARE NOTES</span><textarea id="profile-notes" placeholder="Observations, care preferences, reminders..." rows="3"></textarea></label>
+</div>
+<div class="form-actions"><button class="button button-quiet" id="clear-profile" type="button">Clear</button><button class="button button-primary" type="submit">Save plant
+                    profile <i data-lucide="arrow-right"></i></button></div>
+</form>
+<div class="ai-suggest">
+<div><span class="ai-mini-icon"><i data-lucide="sparkles"></i></span>
+<div><b>Identify from a photograph</b>
+<p>Get a likely species and suggested horticultural ranges.</p>
+</div>
+</div><label class="upload-zone compact-upload"><input accept="image/png,image/jpeg,image/webp" id="profile-photo" type="file"/><i data-lucide="image-plus"></i><span>Choose plant
+                    photo</span><small>JPG · PNG · WEBP · MAX 8 MB</small></label><button class="button button-soft button-full" disabled="" id="detect-profile">Detect parameters with AI</button>
+<p class="fine-print">A photo cannot determine your sensor's ADC calibration. Those fields remain unset.
+                </p>
+</div>
+</article>
+</div>
+</section>
+</div>
+<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+</main>
+</div>
+<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="loading-overlay hidden" id="loading-overlay">
+<div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
+<p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>
+<div class="loading-bar"><span></span></div>
+</div>
+</div>
+<script src="js/config.js"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

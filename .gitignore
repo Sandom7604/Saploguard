@@ -1,0 +1,12 @@
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.pytest_cache/
+
+# Local sensor data and generated database
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+data/*.csv

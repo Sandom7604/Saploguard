@@ -1,0 +1,235 @@
+#include <stdlib.h>
+#include <string.h>
+
+// ---------------- SENSOR PINS ----------------
+const byte MOISTURE_PIN = A0;
+const byte LDR_PIN = A1;
+const byte FIRE_SENSOR_PIN = 2; // Digital OUT from an IR/flame sensor module
+const byte BUZZER_PIN = 3;
+// THE SINGLE PUMP-CONNECTION CONFIGURATION VALUE.
+// Leave false until the low-voltage relay/pump circuit is physically wired
+// and checked. Set true only after an adult has verified the wiring.
+const bool PUMP_CONNECTED = true;
+
+// Active-LOW relay module.
+const byte RELAY_PIN = 7;
+const byte RELAY_ON = LOW;
+const byte RELAY_OFF = HIGH;
+
+// ---------------- SAFETY LIMITS ----------------
+const unsigned long MAX_PUMP_RUNTIME_MS = 3000UL;
+const unsigned long MANUAL_PULSE_MS = 2000UL;
+const unsigned long AUTO_PULSE_MS = 3000UL;
+const unsigned long MIN_PUMP_COOLDOWN_MS = 0UL;
+const unsigned int MOISTURE_HYSTERESIS = 20;
+// This catches the user's observed near-air reading (~1000), but is only a
+// plausibility guard. An analogue sensor cannot prove that its probe is present.
+const int MOISTURE_OPEN_PROBE_GUARD = 990;
+
+// ---------------- OPERATING MODE ----------------
+enum OperatingMode { DATA_COLLECTION, PLANT_CARE };
+OperatingMode currentMode = DATA_COLLECTION;
+
+// ---------------- PUMP / AUTO STATE ----------------
+bool pumpRunning = false;
+bool autoWateringEnabled = false;
+bool autoArmed = true;
+int autoDryThreshold = -1;
+unsigned long pumpStartTime = 0;
+unsigned long lastPumpStopTime = 0;
+bool hasWatered = false;
+
+// ---------------- SERIAL COMMAND BUFFER ----------------
+char commandBuffer[40];
+byte commandIndex = 0;
+
+void printPumpStatus(const char *status) {
+  Serial.print("{\"type\":\"pump\",\"status\":\"");
+  Serial.print(status);
+  Serial.println("\"}");
+}
+
+void printModeStatus(const char *mode) {
+  Serial.print("{\"type\":\"mode\",\"mode\":\"");
+  Serial.print(mode);
+  Serial.println("\"}");
+}
+
+void printAutoStatus(const char *status) {
+  Serial.print("{\"type\":\"auto\",\"status\":\"");
+  Serial.print(status);
+  Serial.print("\",\"enabled\":");
+  Serial.print(autoWateringEnabled ? "true" : "false");
+  Serial.print(",\"threshold\":");
+  Serial.print(autoDryThreshold);
+  Serial.println("}");
+}
+
+void printConfiguration() {
+  Serial.print("{\"type\":\"config\",\"pump_connected\":");
+  Serial.print(PUMP_CONNECTED ? "true" : "false");
+  Serial.println("}");
+}
+
+void stopPump(const char *reason = "OFF") {
+  if (PUMP_CONNECTED) digitalWrite(RELAY_PIN, RELAY_OFF);
+  if (pumpRunning) {
+    pumpRunning = false;
+    lastPumpStopTime = millis();
+    hasWatered = true;
+    printPumpStatus(reason);
+  } else if (strcmp(reason, "STOP_COMMAND_RECEIVED") == 0) {
+    printPumpStatus(reason);
+  }
+}
+
+bool canStartPump() {
+  if (!PUMP_CONNECTED) { printPumpStatus("NOT_CONNECTED"); return false; }
+  if (currentMode != PLANT_CARE) { printPumpStatus("DISABLED_IN_COLLECTION_MODE"); return false; }
+  if (pumpRunning) { printPumpStatus("BUSY"); return false; }
+  if (hasWatered && (unsigned long)(millis() - lastPumpStopTime) < MIN_PUMP_COOLDOWN_MS) {
+    printPumpStatus("COOLDOWN"); return false;
+  }
+  return true;
+}
+
+void startPump(unsigned long durationMs, bool automatic) {
+  if (!canStartPump()) return;
+  if (durationMs == 0 || durationMs > MAX_PUMP_RUNTIME_MS) {
+    printPumpStatus("INVALID_DURATION"); return;
+  }
+  digitalWrite(RELAY_PIN, RELAY_ON);
+  pumpStartTime = millis();
+  pumpRunning = true;
+  printPumpStatus(automatic ? "AUTO_ON" : "ON");
+}
+
+void setMode(const char *requestedMode) {
+  if (strcmp(requestedMode, "COLLECTION") == 0) {
+    autoWateringEnabled = false;
+    autoDryThreshold = -1;
+    stopPump();
+    currentMode = DATA_COLLECTION;
+    printAutoStatus("DISABLED");
+    printModeStatus("DATA_COLLECTION");
+  } else if (strcmp(requestedMode, "CARE") == 0) {
+    currentMode = PLANT_CARE;
+    printModeStatus("PLANT_CARE");
+  } else {
+    printModeStatus("INVALID");
+  }
+}
+
+void processCommand(char *command) {
+  if (strcmp(command, "STOP") == 0) {
+    autoWateringEnabled = false;
+    autoDryThreshold = -1;
+    stopPump("STOP_COMMAND_RECEIVED");
+    printAutoStatus("DISABLED");
+    return;
+  }
+  if (strncmp(command, "MODE:", 5) == 0) { setMode(command + 5); return; }
+  if (strncmp(command, "PUMP:", 5) == 0) {
+    const char *durationText = command + 5;
+    if (*durationText == '\0') { printPumpStatus("INVALID_COMMAND"); return; }
+    for (const char *p = durationText; *p != '\0'; p++) {
+      if (*p < '0' || *p > '9') { printPumpStatus("INVALID_COMMAND"); return; }
+    }
+    startPump(strtoul(durationText, NULL, 10), false);
+    return;
+  }
+  if (strcmp(command, "AUTO:OFF") == 0) {
+    autoWateringEnabled = false;
+    autoDryThreshold = -1;
+    printAutoStatus("DISABLED");
+    return;
+  }
+  if (strncmp(command, "AUTO:ON:", 8) == 0) {
+    const char *thresholdText = command + 8;
+    if (currentMode != PLANT_CARE || !PUMP_CONNECTED) {
+      printAutoStatus("REJECTED_HARDWARE_OR_MODE"); return;
+    }
+    if (*thresholdText == '\0') { printAutoStatus("INVALID_THRESHOLD"); return; }
+    for (const char *p = thresholdText; *p != '\0'; p++) {
+      if (*p < '0' || *p > '9') { printAutoStatus("INVALID_THRESHOLD"); return; }
+    }
+    int threshold = atoi(thresholdText);
+    if (threshold < 1 || threshold >= MOISTURE_OPEN_PROBE_GUARD) {
+      printAutoStatus("INVALID_THRESHOLD"); return;
+    }
+    autoDryThreshold = threshold;
+    autoWateringEnabled = true;
+    autoArmed = true;
+    printAutoStatus("ENABLED");
+    return;
+  }
+  Serial.println("{\"type\":\"command\",\"status\":\"UNKNOWN\"}");
+}
+
+void readCommands() {
+  while (Serial.available() > 0) {
+    char incoming = (char)Serial.read();
+    if (incoming == '\n' || incoming == '\r') {
+      if (commandIndex > 0) {
+        commandBuffer[commandIndex] = '\0';
+        processCommand(commandBuffer);
+        commandIndex = 0;
+      }
+    } else if (commandIndex < sizeof(commandBuffer) - 1) {
+      commandBuffer[commandIndex++] = incoming;
+    } else {
+      commandIndex = 0;
+      Serial.println("{\"type\":\"command\",\"status\":\"TOO_LONG\"}");
+    }
+  }
+}
+
+void setup() {
+  // Keep an active-LOW relay de-energised at boot.
+  digitalWrite(RELAY_PIN, RELAY_OFF);
+  pinMode(RELAY_PIN, OUTPUT);
+  Serial.begin(9600);
+  pinMode(FIRE_SENSOR_PIN, INPUT_PULLUP);
+  pinMode(BUZZER_PIN, OUTPUT);
+  printConfiguration();
+  printModeStatus("DATA_COLLECTION");
+  printPumpStatus(PUMP_CONNECTED ? "READY" : "NOT_CONNECTED");
+}
+
+void loop() {
+  readCommands();
+
+  // Hardware-side timeout
+  if (pumpRunning && (unsigned long)(millis() - pumpStartTime) >= MAX_PUMP_RUNTIME_MS) {
+    stopPump("MAX_RUNTIME_REACHED");
+  }
+
+  static unsigned long lastSensorRead = 0;
+  const unsigned long SENSOR_INTERVAL_MS = 2000UL;
+  if ((unsigned long)(millis() - lastSensorRead) >= SENSOR_INTERVAL_MS) {
+    lastSensorRead = millis();
+    int lightValue = analogRead(LDR_PIN);
+    int moistureValue = analogRead(MOISTURE_PIN);
+    int fireSignal = digitalRead(FIRE_SENSOR_PIN); // LOW = sensor signal detected
+    
+    if (autoWateringEnabled && currentMode == PLANT_CARE && PUMP_CONNECTED) {
+      if (moistureValue >= MOISTURE_OPEN_PROBE_GUARD) {
+        autoArmed = false;
+        printAutoStatus("SENSOR_READING_IMPLAUSIBLE");
+      } else if (moistureValue < autoDryThreshold - (int)MOISTURE_HYSTERESIS) {
+        autoArmed = true;
+      } else if (moistureValue >= autoDryThreshold && autoArmed && !pumpRunning) {
+        autoArmed = false;
+        startPump(AUTO_PULSE_MS, true);
+      }
+    }
+
+    Serial.print("{\"type\":\"sensor\",\"light\":"); Serial.print(lightValue);
+    Serial.print(",\"moisture\":"); Serial.print(moistureValue);
+    Serial.print(",\"ir\":"); Serial.print(fireSignal);
+    Serial.println("}");
+    if (fireSignal == 0) {
+      digitalWrite(BUZZER_PIN, HIGH);
+    }
+  }
+}

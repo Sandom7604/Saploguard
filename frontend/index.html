@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="#F1F4F7" name="theme-color"/>
+<meta content="Live sensor readings, plant monitoring, watering controls and AI-assisted plant care with SAPLOGUARD." name="description"/>
+<meta content="saploguard, Saploguard, SAPLOGUARD, AI plant monitoring, smart plant care, soil moisture monitoring, plant health, IoT gardening" name="keywords"/>
+<link href="https://saploguard.vercel.app/" rel="canonical"/>
+<meta content="website" property="og:type"/>
+<meta content="Saploguard" property="og:site_name"/>
+<meta content="https://saploguard.vercel.app/" property="og:url"/>
+<meta content="Overview — SAPLOGUARD" property="og:title"/>
+<meta content="Monitor plant conditions, understand sensor data and explore AI-assisted plant care with SAPLOGUARD." property="og:description"/>
+<meta content="SAPLOGUARD" name="application-name"/>
+<title>Overview — SAPLOGUARD</title>
+<link href="css/style.css" rel="stylesheet"/>
+<link href="css/dashboard-dark.css" rel="stylesheet"/>
+<link href="css/dashboard-plain.css" rel="stylesheet"/>
+<link href="css/saploguard-palette.css" rel="stylesheet"/>
+<link href="css/saploguard-panels.css" rel="stylesheet"/>
+<link href="css/saploguard-organic.css" rel="stylesheet"/>
+</head>
+<body data-page="overview">
+<div class="app-shell">
+<header class="site-header" id="sidebar">
+<div class="brand-row">
+<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
+<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
+</div>
+<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<a aria-current="page" class="nav-item active" href="index.html">Overview</a>
+<a class="nav-item" href="monitoring.html">Monitoring</a>
+<a class="nav-item" href="fire-detection.html">Fire Detection</a>
+<a class="nav-item" href="watering.html">Watering</a>
+<div class="nav-dropdown">
+<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<div class="dropdown-menu">
+<a class="" href="helper.html">Helper</a>
+<a class="" href="saplocare.html">Saplocare</a>
+</div>
+</div>
+<a class="nav-item" href="plant-profiles.html">Plant Profiles</a>
+<div class="nav-dropdown">
+<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<div class="dropdown-menu">
+<a class="" href="digital-passport.html">Digital Passport</a>
+<a class="" href="settings.html">Settings</a>
+</div>
+</div>
+</nav>
+<div class="header-plant-select">
+<label for="active-plant">Active plant</label>
+<select id="active-plant"><option value="">Select a plant</option></select>
+</div>
+</header>
+<main class="main-area">
+<div class="page-wrap">
+<section class="page active" id="page-overview">
+<section class="overview-page-head">
+<div>
+
+<h1>Overview</h1>
+<p>Live readings and recent activity.</p>
+</div>
+<div class="overview-head-actions">
+<a class="button button-primary" href="monitoring.html">Monitoring</a>
+<a class="button button-quiet" href="settings.html">Settings</a>
+</div>
+</section>
+<div class="status-banner" id="system-banner">
+<span class="banner-icon"><i data-lucide="radio-tower"></i></span>
+<div><b>API not connected</b><p>Start the API and Arduino logger to receive readings.</p></div>
+<a class="text-link" href="settings.html">Connection settings <span aria-hidden="true">→</span></a>
+</div>
+<section class="reading-panel">
+<div class="section-heading-row">
+<div><h2>Sensor readings</h2></div>
+<span class="updated-label">Updates every 4 seconds</span>
+</div>
+<div class="reading-grid">
+<article class="reading-cell">
+<div class="reading-label"><span>Soil moisture</span><i data-lucide="droplet"></i></div>
+<div class="metric-value" id="metric-moisture">—<small>%</small></div>
+<p id="moisture-sub">Calibration needed</p><small class="reading-change" id="overview-change-moisture">Change —</small>
+</article>
+<article class="reading-cell">
+<div class="reading-label"><span>Light intensity</span><i data-lucide="sun"></i></div>
+<div class="metric-value" id="metric-light">—<small>ADC</small></div>
+<small class="reading-change" id="overview-change-light">Change —</small>
+</article>
+<article class="reading-cell">
+<div class="reading-label"><span>Temperature</span><i data-lucide="thermometer"></i></div>
+<div class="metric-value" id="metric-temp">—<small>°C</small></div>
+<p>Weather</p>
+</article>
+<article class="reading-cell">
+<div class="reading-label"><span>Humidity</span><i data-lucide="cloud-drizzle"></i></div>
+<div class="metric-value" id="metric-humidity">—<small>%</small></div>
+<p>Weather</p>
+</article>
+</div>
+<div class="reading-footer"><a class="text-link" href="monitoring.html#sensor-data">View CSV data →</a></div>
+</section>
+<div class="overview-bottom-grid">
+<article class="panel environmental-panel">
+<div class="panel-heading"><div><h2>Environmental status</h2></div></div>
+<div class="environmental-content">
+<div><h3 id="overview-plant-name">No plant selected</h3><p id="overview-plant-species">Create a profile to personalise monitoring.</p>
+<div class="suitability-score"><strong id="suitability-value">—<small>/100</small></strong><div class="score-ring" id="score-ring"><span id="score-ring-value">—</span></div></div>
+<p class="score-explain" id="score-explain">Configure care ranges and collect readings to calculate a score.</p>
+<a class="text-link" href="plant-profiles.html">Manage plant profile <span aria-hidden="true">→</span></a>
+</div>
+</div>
+</article>
+<article class="panel activity-panel">
+<div class="panel-heading"><div><h2>Recent activity</h2></div></div>
+<div class="activity-list" id="recent-activity"><div class="empty-line">Select a plant to view its care history.</div></div>
+
+</article>
+</div>
+
+</section>
+</div>
+<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+</main>
+</div>
+<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="loading-overlay hidden" id="loading-overlay">
+<div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
+<p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>
+<div class="loading-bar"><span></span></div>
+</div>
+</div>
+<script src="js/config.js"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

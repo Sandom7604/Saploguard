@@ -1,0 +1,7 @@
+PHYTOGUARD data preservation note
+
+This update package intentionally does not include phytoguard.db or sensor_readings.csv.
+When updating an existing installation, keep your current data/phytoguard.db and
+ data/sensor_readings.csv files. Extract/merge this update into your project folder
+without deleting the existing data directory. A fresh installation will create a
+new database automatically when the application starts.

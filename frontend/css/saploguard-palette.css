@@ -1,0 +1,236 @@
+/* SAPLOGUARD palette study — cool neutral light, blue interaction, semantic status colours.
+   This file intentionally changes colour only. Layout, sizing, spacing and navigation stay in dashboard-plain.css. */
+:root {
+  color-scheme: light;
+  --canvas: #F1F4F7;
+  --paper: #FFFFFF;
+  --paper-2: #F7F9FB;
+  --ink: #1E293B;
+  --ink-2: #475569;
+  --muted: #64748B;
+  --line: #DCE3EA;
+  --line-dark: #C5CFDA;
+  --green: #168052;
+  --green-dark: #11643F;
+  --green-pale: #E8F4ED;
+  --earth: #A96A1B;
+  --danger: #B83B42;
+  --accent: #315DAB;
+  --accent-dark: #244A8B;
+  --accent-pale: #EAF0FA;
+  --shadow: 0 1px 2px rgba(22, 34, 51, .04);
+}
+
+html, body, .app-shell, .main-area { color-scheme: light; background: var(--canvas); }
+body { color: var(--ink); }
+
+/* Header and navigation */
+.site-header { background: #FFFFFF !important; border-bottom-color: var(--line) !important; box-shadow: 0 1px 2px rgba(25, 42, 62, .035) !important; }
+.brand-heading, .brand-heading strong { color: var(--ink) !important; }
+.site-nav .nav-item, .nav-dropdown-button { color: #536174 !important; }
+.site-nav .nav-item:hover, .nav-dropdown-button:hover { color: #1E293B !important; background: #F1F4F8 !important; }
+.site-nav .nav-item.active { color: #244A8B !important; background: #EAF0FA !important; }
+.nav-dropdown.active-group > .nav-dropdown-button { color: #244A8B !important; background: #EAF0FA !important; }
+.nav-dropdown-button span { color: #718096 !important; }
+.dropdown-menu { background: #FFFFFF !important; border-color: var(--line) !important; box-shadow: 0 7px 18px rgba(20, 35, 55, .12) !important; }
+.dropdown-menu a { color: #475569 !important; }
+.dropdown-menu a:hover, .dropdown-menu a.active { color: #244A8B !important; background: #EAF0FA !important; }
+.header-plant-select label { color: #536174 !important; }
+.header-plant-select select { color: var(--ink) !important; background: #FFFFFF !important; border-color: var(--line-dark) !important; }
+.menu-toggle { background: #F4F6F8 !important; border-color: var(--line-dark) !important; }
+.menu-toggle span { background: #526174 !important; }
+
+/* Main text and panels */
+.page-title-row h1, .page-heading h1, .overview-page-head h1,
+h1, h2, h3, h4, .panel-heading h2, .panel-heading h3,
+.environmental-content h3, .activity-item b, .fire-status-copy h2,
+.doctor-hero h1, .fire-info-card b, .hardware-stats b,
+.weather-current strong, .detail-reading strong, .reading-cell .metric-value,
+#suitability-value { color: var(--ink) !important; }
+.page-title-row .page-intro, .page-intro, .overview-page-head p,
+p, .panel-heading p, .activity-item p, .fire-status-copy p,
+.fire-info-card p, .fire-note-panel > p, .fire-controls-grid p,
+.unavailable-controls p, .doctor-hero p, .settings-readonly-grid p,
+.watering-ai-note p, .weather-reading-panel .fine-print,
+.weather-explainer p, .score-explain, .result-card p,
+.markdown-result, .empty-line, .fine-print { color: var(--muted); }
+.section-index, .side-label, .reading-label, .detail-reading span,
+.detail-stat span, .field > span, .updated-label,
+.header-plant-select label { color: #536174 !important; }
+
+.panel, .metric-card, .status-banner, .passport-sheet, .result-card,
+.doctor-upload-card, .rescue-card, .settings-readonly, .reading-panel,
+.chart-panel, .table-panel, .fire-status-panel, .fire-info-card,
+.fire-controls-grid .panel, .fire-note-panel, .fire-auto-status,
+.unavailable-controls, .saplocare-cycle, .profile-list-panel,
+.profile-form-panel, .setup-main, .setup-steps, .architecture-panel,
+.deployment-panel, .weather-panel, .ai-assistant-panel, .identify-panel,
+.anomaly-panel, .timeline-panel, .summary-panel,
+.fire-status-panel, .fire-info-card, .fire-controls-grid .panel,
+.fire-note-panel, .fire-auto-status, .unavailable-controls,
+.saplocare-cycle, .profile-list-panel, .profile-form-panel,
+.settings-readonly, .setup-main, .setup-steps, .architecture-panel,
+.deployment-panel, .weather-panel, .table-panel, .ai-assistant-panel,
+.identify-panel, .anomaly-panel, .timeline-panel, .summary-panel,
+.doctor-upload-card, .result-card, .rescue-card, .passport-sheet {
+  color: var(--ink) !important;
+  background: var(--paper) !important;
+  border-color: var(--line) !important;
+  box-shadow: var(--shadow) !important;
+}
+.panel { background: var(--paper) !important; }
+
+/* Overview and metrics */
+.status-banner { background: #EAF0FA !important; border-color: #D4E0F4 !important; }
+.status-banner .banner-icon { color: var(--accent) !important; }
+.status-banner b { color: #243B5A !important; }
+.status-banner p { color: #536783 !important; }
+.text-link, .status-banner .text-link, .saplocare-history-table details summary { color: #285AA4 !important; }
+.text-link:hover { color: #193F7B !important; }
+.reading-cell { background: #FFFFFF !important; border-color: var(--line) !important; }
+.reading-label svg { color: #647A98 !important; }
+.reading-cell .metric-value small, .reading-cell p, .reading-change { color: var(--muted) !important; }
+.reading-change.change-up { color: var(--green-dark) !important; }
+.reading-change.change-down { color: var(--danger) !important; }
+.reading-footer { border-top-color: var(--line) !important; }
+.environmental-panel, .activity-panel { background: var(--paper) !important; }
+.suitability-score { border-color: var(--line) !important; }
+#suitability-value small { color: var(--muted) !important; }
+.activity-item { border-bottom-color: var(--line) !important; }
+
+/* Monitoring, charts, tables */
+.monitor-detail-panel, .weather-reading-panel, .weather-explainer,
+.monitoring-replay, .chart-panel, .csv-panel { background: #FFFFFF !important; border-color: var(--line) !important; }
+.detail-reading, .detail-stat { border-color: var(--line) !important; }
+.detail-reading span, .detail-stat span { color: #5A687B !important; }
+.detail-reading small, .detail-stat b { color: var(--ink-2) !important; }
+.chart-wrap, .chart-legend { color: var(--muted) !important; }
+.csv-panel summary { color: var(--ink) !important; background: #F2F5F8 !important; }
+.csv-panel summary small { color: var(--muted) !important; }
+.csv-panel[open] summary { border-bottom-color: var(--line) !important; }
+table { color: var(--ink-2) !important; }
+thead, th { background: #F2F5F8 !important; }
+th { color: #445266 !important; border-bottom-color: var(--line-dark) !important; }
+td { color: #3D4A5C !important; border-bottom-color: var(--line) !important; }
+tr:hover td { background: #F6F8FA !important; }
+
+/* Forms and controls */
+input, select, textarea, .field input, .field textarea, .field select {
+  color: var(--ink) !important;
+  background: #FFFFFF !important;
+  border-color: var(--line-dark) !important;
+}
+input::placeholder, textarea::placeholder { color: #8491A2 !important; }
+input:focus, select:focus, textarea:focus,
+.field input:focus, .field textarea:focus, .field select:focus {
+  outline: 2px solid rgba(49, 93, 171, .18) !important;
+  border-color: var(--accent) !important;
+  box-shadow: none !important;
+}
+.field > span { color: #4B596C !important; }
+.button {
+  border-color: #C7D0DB !important;
+  color: #263548 !important;
+  background: #EDF1F5 !important;
+  box-shadow: none !important;
+}
+.button:hover:not(:disabled) { border-color: #AAB8C8 !important; background: #E2E8EF !important; color: #1E293B !important; }
+.button-primary { border-color: #315DAB !important; background: #315DAB !important; color: #FFFFFF !important; }
+.button-primary:hover:not(:disabled) { border-color: #244A8B !important; background: #244A8B !important; color: #FFFFFF !important; }
+.button-soft, .button-quiet, .button-light { border-color: #CAD3DE !important; background: #EEF2F6 !important; color: #2C3A4D !important; }
+.button-danger { border-color: #E7C3C6 !important; background: #FBECEE !important; color: #A52D36 !important; }
+.button:disabled { color: #8A96A5 !important; background: #F2F4F7 !important; border-color: #E0E5EB !important; }
+
+/* Section-specific highlights and status */
+.subtle-tag, .live-tag, .safety-chip, .status-badge, .fire-state-pill {
+  border-color: #D7DEE7 !important;
+  background: #F1F4F7 !important;
+  color: #4B596C !important;
+}
+.control-state, .status-badge.online, .status-badge.connected { color: var(--green-dark) !important; border-color: #C6E3D3 !important; background: var(--green-pale) !important; }
+.status-badge.offline, .status-badge.disconnected, .status-badge.error,
+.status-badge.danger { color: #A52D36 !important; border-color: #EAC8CB !important; background: #FBECEE !important; }
+.status-badge.warning, .status-badge.pending { color: #8A5715 !important; border-color: #EBD9B9 !important; background: #FBF4E7 !important; }
+.doctor-hero { background: #F7F9FB !important; border-color: var(--line) !important; color: var(--ink) !important; }
+.doctor-tabs { border-bottom-color: var(--line) !important; }
+.doctor-tab { color: var(--muted) !important; }
+.doctor-tab.active { color: var(--accent-dark) !important; border-color: var(--accent) !important; }
+.saplocare-history-table th, .saplocare-history-table td { border-color: var(--line) !important; }
+.saplocare-history-table th { color: #4B596C !important; }
+.saplocare-history-table details p { color: var(--ink-2) !important; }
+.settings-readonly-grid > div { border-left-color: var(--accent) !important; background: #F4F7FA !important; }
+.settings-readonly-grid b { color: var(--ink) !important; }
+.helper-context { background: #EFF4FA !important; border-left-color: var(--accent) !important; }
+.helper-context b { color: var(--ink) !important; }
+.watering-ai-note { border-left-color: var(--accent) !important; }
+.profile-list-item, .profile-list-item:hover, .profile-list-item.selected { background: #F6F8FA !important; border-color: var(--line) !important; }
+.profile-list-item b { color: var(--ink) !important; }
+.profile-list-item small { color: var(--muted) !important; }
+.profile-list-item.selected { border-left-color: var(--accent) !important; background: #EAF0FA !important; }
+.pulse-dot.online, .live-tag i { background: #239667 !important; box-shadow: none !important; }
+.pulse-dot { background: #D08A2F !important; box-shadow: none !important; }
+.toast, .toast-message { background: #FFFFFF !important; color: var(--ink) !important; border-color: var(--line-dark) !important; box-shadow: 0 5px 18px rgba(20,35,55,.12) !important; }
+.loading-overlay { background: rgba(30, 41, 59, .34) !important; }
+.loading-card { background: #FFFFFF !important; color: var(--ink) !important; border-color: var(--line) !important; }
+.loading-card p { color: var(--muted) !important; }
+.app-footer { background: #FFFFFF !important; color: #718096 !important; border-top-color: var(--line) !important; }
+.app-footer b { color: var(--accent) !important; }
+
+::selection { color: #17345F; background: #DCE8FA; }
+
+/* Mobile menu keeps the same palette as the desktop header. */
+@media (max-width: 680px) {
+  .site-header { background: #FFFFFF !important; }
+  .site-nav { border-top-color: var(--line) !important; }
+  .dropdown-menu { background: transparent !important; }
+  .dropdown-menu a:hover, .dropdown-menu a.active { background: #EAF0FA !important; }
+}
+
+/* More specific components that retain their own original colours. */
+.weather-symbol, .assistant-avatar, .chat-avatar, .profile-list-item .profile-avatar, .form-mark {
+  color: #315DAB !important;
+  background: #EAF0FA !important;
+}
+.weather-symbol svg, .assistant-avatar svg, .chat-avatar svg { color: inherit !important; }
+.weather-reading b, .weather-current strong { color: var(--ink) !important; }
+.weather-reading span, .weather-secondary > div, .weather-reading span { color: var(--muted) !important; }
+.weather-secondary { border-top-color: var(--line) !important; border-bottom-color: var(--line) !important; }
+.weather-secondary b { color: var(--ink-2) !important; }
+
+.assistant-heading h3 { color: var(--ink) !important; }
+.assistant-heading p, .online-label { color: var(--muted) !important; }
+.online-label i { background: #239667 !important; }
+.chat-window { background: #FBFCFD !important; border-color: var(--line) !important; }
+.chat-message small { color: #718096 !important; }
+.chat-message p { background: #EEF2F6 !important; color: #354458 !important; }
+.user-message p { background: #315DAB !important; color: #FFFFFF !important; }
+.suggestion { border-color: #D5DDE7 !important; background: #FFFFFF !important; color: #42536A !important; }
+.suggestion:hover { background: #EAF0FA !important; border-color: #B8CBE8 !important; }
+.chat-composer { background: #FFFFFF !important; border-color: var(--line-dark) !important; }
+.chat-composer textarea { background: transparent !important; color: var(--ink) !important; }
+.chat-composer textarea::placeholder { color: #8592A3 !important; }
+.send-button { background: #315DAB !important; color: #FFFFFF !important; }
+.send-button:hover { background: #244A8B !important; }
+
+.upload-zone { background: #F7F9FB !important; border-color: #BFCBDA !important; color: #52647B !important; }
+.upload-zone:hover { background: #EAF0FA !important; border-color: #7596CA !important; }
+.upload-zone > svg { color: #315DAB !important; }
+.upload-zone b { color: #263B59 !important; }
+.upload-zone span, .upload-zone small, .ai-suggest p { color: #68788D !important; }
+
+.large-reading-grid b { color: var(--ink) !important; }
+.large-reading-grid small, .hardware-stats span, .passport-meta span, .passport-metrics span { color: var(--muted) !important; }
+.hardware-stats, .hardware-stats > div { border-color: var(--line) !important; }
+.hardware-stats > div { background: #FFFFFF !important; }
+.result-label { color: #52647B !important; }
+.result-label svg { color: var(--accent) !important; }
+.form-mark { border-color: var(--line) !important; }
+
+/* Keep system states readable and semantic without tinting ordinary content. */
+.status-badge.online, .status-badge.connected, .control-state,
+.online-label { color: var(--green-dark) !important; }
+.fire-state-pill, .safety-chip { color: #536174 !important; }
+.fire-state-pill.detected, .fire-state-pill.active, .status-badge.critical,
+.status-badge.fire, .status-badge.error, .status-badge.danger {
+  color: #A52D36 !important; background: #FBECEE !important; border-color: #EAC8CB !important;
+}

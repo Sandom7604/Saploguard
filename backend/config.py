@@ -1,0 +1,9 @@
+import os
+
+
+SERIAL_PORT = os.getenv("PHYTOGUARD_SERIAL_PORT", "/dev/ttyUSB0")
+BAUD_RATE = 9600
+SERIAL_TIMEOUT = 2
+RECONNECT_DELAY = 5
+
+

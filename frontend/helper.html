@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<meta content="#F1F4F7" name="theme-color"/>
+<meta content="Live sensor readings, plant monitoring, watering controls and AI-assisted plant care with SAPLOGUARD." name="description"/>
+<meta content="saploguard, Saploguard, SAPLOGUARD, AI plant monitoring, smart plant care, soil moisture monitoring, plant health, IoT gardening" name="keywords"/>
+<link href="https://saploguard.vercel.app/helper" rel="canonical"/>
+<meta content="website" property="og:type"/>
+<meta content="Saploguard" property="og:site_name"/>
+<meta content="https://saploguard.vercel.app/helper" property="og:url"/>
+<meta content="Helper — SAPLOGUARD" property="og:title"/>
+<meta content="Monitor plant conditions, understand sensor data and explore AI-assisted plant care with SAPLOGUARD." property="og:description"/>
+<meta content="SAPLOGUARD" name="application-name"/>
+<title>Helper — SAPLOGUARD</title>
+<link href="css/style.css" rel="stylesheet"/>
+<link href="css/dashboard-dark.css" rel="stylesheet"/>
+<link href="css/dashboard-plain.css" rel="stylesheet"/>
+<link href="css/saploguard-palette.css" rel="stylesheet"/>
+<link href="css/saploguard-panels.css" rel="stylesheet"/>
+<link href="css/saploguard-organic.css" rel="stylesheet"/>
+</head>
+<body data-page="ai-hub">
+<div class="app-shell">
+<header class="site-header" id="sidebar">
+<div class="brand-row">
+<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
+<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
+</div>
+<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<a class="nav-item" href="index.html">Overview</a>
+<a class="nav-item" href="monitoring.html">Monitoring</a>
+<a class="nav-item" href="fire-detection.html">Fire Detection</a>
+<a class="nav-item" href="watering.html">Watering</a>
+<div class="nav-dropdown active-group">
+<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<div class="dropdown-menu">
+<a aria-current="page" class="active" href="helper.html">Helper</a>
+<a class="" href="saplocare.html">Saplocare</a>
+</div>
+</div>
+<a class="nav-item" href="plant-profiles.html">Plant Profiles</a>
+<div class="nav-dropdown">
+<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<div class="dropdown-menu">
+<a class="" href="digital-passport.html">Digital Passport</a>
+<a class="" href="settings.html">Settings</a>
+</div>
+</div>
+</nav>
+<div class="header-plant-select">
+<label for="active-plant">Active plant</label>
+<select id="active-plant"><option value="">Select a plant</option></select>
+</div>
+</header>
+<main class="main-area">
+<div class="page-wrap">
+<section class="page active" id="page-ai-hub">
+<div class="page-title-row">
+<div>
+
+<h1>Helper</h1>
+<p class="page-intro">Ask plant-care questions using your selected profile and latest available readings.</p>
+</div><span class="ai-status"><i data-lucide="sparkles"></i> Gemini powered</span>
+<a class="text-link helper-profile-link" href="plant-profiles.html">Manage plant profiles →</a></div><div class="helper-context"><span class="section-index">Selected plant</span><b id="helper-plant-name">No plant selected</b></div>
+<div class="ai-hub-grid">
+<article class="panel ai-assistant-panel">
+<div class="assistant-heading">
+<div class="assistant-avatar"><i data-lucide="sprout"></i></div>
+<div><span class="section-index">Plant care assistant</span>
+<h3>Ask about your plant.</h3>
+<p>Plant-aware guidance grounded in your available context.</p>
+</div><span class="online-label"><i></i> Ready</span>
+</div>
+<div class="chat-window" id="chat-window">
+<div class="chat-message assistant-message"><span class="chat-avatar"><i data-lucide="sprout"></i></span>
+<div><small>HELPER · ASSISTANT</small>
+<p>Hi! I'm here to help you understand your plant. Ask me about its care, environment or something
+                      you've noticed.</p>
+</div>
+</div>
+<div class="suggestion-row"><button class="suggestion" data-question="What conditions does a Money Plant generally prefer?">Ideal growing
+                    conditions</button><button class="suggestion" data-question="Why might my plant's leaves be turning yellow?">Yellowing leaves</button><button class="suggestion" data-question="How should I decide when to water my plant?">When to
+                    water</button></div>
+</div><p class="fine-print helper-limit-note">Each message is sent with the selected plant and latest available sensor context. This API does not store a multi-turn conversation or accept chat attachments. Use the separate plant identification tool below to submit a photograph.</p>
+<form class="chat-composer" id="assistant-form"><textarea id="assistant-question" placeholder="Ask a question about your plant..." rows="1"></textarea><button aria-label="Send question" class="send-button" type="submit"><i data-lucide="arrow-up"></i></button></form>
+<div class="composer-foot"><span><i data-lucide="shield-check"></i> Evidence-aware · Non-chemical first
+                  steps</span><span>Enter to send</span></div>
+</article>
+<article class="panel identify-panel">
+<div class="panel-heading">
+<div><span class="section-index">Species recognition</span>
+<h3>Plant identification</h3>
+<p>Find the likely identity of a plant from a clear photo.</p>
+</div><span class="identify-icon"><i data-lucide="scan-search"></i></span>
+</div><label class="upload-zone identify-upload"><input accept="image/png,image/jpeg,image/webp" id="identify-photo" type="file"/><i data-lucide="image-plus"></i><b>Upload a plant
+                  photograph</b><small>JPG · PNG · WEBP · MAX 8 MB</small></label>
+<div class="image-preview" id="identify-preview"></div><button class="button button-primary button-full" disabled="" id="identify-plant">Identify this plant <i data-lucide="arrow-right"></i></button>
+<div class="result-card hidden" id="identify-result">
+<div class="result-head"><span class="result-label">Identification result</span><button class="text-link" data-copy="identify-result-text">Copy</button></div>
+<div class="markdown-result" id="identify-result-text"></div>
+</div>
+</article>
+</div>
+<div class="ai-tools-grid">
+<article class="panel anomaly-panel">
+<div class="panel-heading">
+<div><span class="section-index">Data quality</span>
+<h3>Anomaly watch</h3>
+<p>Rule-based checks for unusual readings and logger gaps.</p>
+</div><span class="identify-icon"><i data-lucide="activity"></i></span>
+</div>
+<div class="anomaly-count" id="anomaly-count">— <small>findings</small></div>
+<div class="anomaly-list" id="anomaly-list">
+<div class="empty-line">Connect the backend to inspect sensor history.</div>
+</div>
+</article>
+</div>
+<div class="panel timeline-panel">
+<div class="panel-heading">
+<div><span class="section-index">Care memory</span>
+<h3>Plant care timeline</h3>
+<p>Log real care actions to build a useful history.</p>
+</div>
+</div>
+<form class="care-form" id="care-form"><label class="field"><span>CARE EVENT</span><select id="care-type">
+<option>Watered</option>
+<option>Fertilised</option>
+<option>Repotted</option>
+<option>Pruned</option>
+<option>Observation</option>
+<option>Other</option>
+</select></label><label class="field"><span>NOTES</span><input id="care-notes" placeholder="What happened? (optional)"/></label><button class="button button-primary" type="submit">Save event <i data-lucide="plus"></i></button></form>
+<div class="timeline-list" id="care-timeline">
+<div class="empty-line">Select a plant to see its care timeline.</div>
+</div>
+</div><article class="panel summary-panel"><div class="panel-heading"><div><span class="section-index">Plant activity</span><h3>Generate a summary</h3><p>Summarise recent sensor changes and logged care events for the selected plant.</p></div><button class="button button-soft" id="generate-summary" type="button">Generate summary <i data-lucide="file-text"></i></button></div><div class="markdown-result hidden" id="change-summary-result"></div></article>
+</section>
+</div>
+<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+</main>
+</div>
+<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="loading-overlay hidden" id="loading-overlay">
+<div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
+<p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>
+<div class="loading-bar"><span></span></div>
+</div>
+</div>
+<script src="js/config.js"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
