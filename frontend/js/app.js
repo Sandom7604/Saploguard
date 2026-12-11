@@ -20,6 +20,12 @@
     lastTableSignature: "",
     phytocareHistory: [],
     saplocareDueTime: null,
+    wateringPrediction: null,
+    activeProfileSyncedId: null,
+    cropCameraStream: null,
+    cropCaptureTimer: null,
+    architectureMetrics: null,
+    overviewData: null,
   };
   const refreshIcons = () => {
     if (window.lucide?.createIcons)
@@ -37,6 +43,23 @@
           "'": "&#39;",
         })[c],
     );
+  function setTheme(theme) {
+    const nextTheme = theme === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = nextTheme;
+    localStorage.setItem("saploguard_theme", nextTheme);
+    const toggle = getElement("#theme-toggle");
+    if (toggle) {
+      const nextLabel = nextTheme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+      toggle.textContent = nextTheme === "dark" ? "☀" : "☾";
+      toggle.title = nextLabel;
+    }
+    const themeColor = getElement('meta[name="theme-color"]');
+    if (themeColor) themeColor.content = nextTheme === "dark" ? "#252c27" : "#F1F4F7";
+  }
+  setTheme(localStorage.getItem("saploguard_theme") || "light");
+  getElement("#theme-toggle")?.addEventListener("click", () => {
+    setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  });
   const setText = (selector, value) => {
     const element = getElement(selector);
     if (element) element.textContent = value;
@@ -118,6 +141,53 @@
     if (helperPlant) helperPlant.textContent = selectedProfile ? `${selectedProfile.name}${selectedProfile.species ? ` · ${selectedProfile.species}` : ""}` : "No plant selected";
     const saplocarePlant = getElement("#saplocare-plant");
     if (saplocarePlant) saplocarePlant.textContent = selectedProfile ? `Selected plant: ${selectedProfile.name}` : "Selected plant: —";
+    loadProfileCsv().catch(() => {});
+  }
+  async function loadProfileCsv() {
+    const profile = getActivePlant();
+    const selectors = [
+      getElement("#profile-csv-select"),
+      getElement("#monitor-csv-select"),
+    ].filter(Boolean);
+
+    if (selectors.length === 0) return;
+
+    if (!profile) {
+      selectors.forEach((select) => {
+        select.innerHTML = '<option value="">Select a plant first</option>';
+      });
+      setText("#profile-csv-active", "No file selected");
+      setText("#monitor-csv-active", "No profile CSV selected");
+      return;
+    }
+
+    const response = await PGApi.profileCsv(profile.id);
+    const options = response.items.map((file) => {
+      const belongsToAnotherPlant =
+        file.plant_id && Number(file.plant_id) !== Number(profile.id);
+      const ownerNote = belongsToAnotherPlant ? ` · profile ${file.plant_id}` : "";
+      return `<option value="${escapeHtml(file.filename)}">${escapeHtml(file.filename)}${ownerNote}</option>`;
+    });
+
+    selectors.forEach((select) => {
+      select.innerHTML = '<option value="">Choose a CSV file</option>' + options.join("");
+      select.value = response.selected || "";
+    });
+
+    setText("#profile-csv-active", response.selected || "No file selected");
+    setText(
+      "#monitor-csv-active",
+      response.selected ? `Linked file: ${response.selected}` : "No profile CSV selected",
+    );
+  }
+  async function setProfileCsv(filename, confirmCross = false) {
+    if (!state.activeId) {
+      toast("Select a plant profile first.", "error");
+      return;
+    }
+    const linked = await PGApi.selectProfileCsv(state.activeId, filename, confirmCross);
+    await loadProfileCsv();
+    toast(`Linked ${linked.filename} to this profile.`);
   }
   function setMetric(id, value, unit = "") {
     const target = getElement(`#${id}`);
@@ -172,8 +242,8 @@
     const calibratedMoisturePercent = calibratedMoisture(latestReading.moisture, profile);
 
     if (getElement("#metric-moisture")) {
-      setMetric("metric-moisture", calibratedMoisturePercent == null ? "—" : calibratedMoisturePercent.toFixed(1), "%");
-      setText("#moisture-sub", calibratedMoisturePercent == null ? "Calibration needed" : "Calibrated from profile");
+      setMetric("metric-moisture", calibratedMoisturePercent == null ? formatValue(latestReading.moisture) : calibratedMoisturePercent.toFixed(1), calibratedMoisturePercent == null ? "ADC" : "%");
+      setText("#moisture-sub", calibratedMoisturePercent == null ? (latestReading.moisture == null ? "Waiting for sensor data" : "Raw sensor reading · add profile calibration for %") : "Calibrated from profile");
       setMetric("metric-light", formatValue(latestReading.light), "ADC");
       setMetric("metric-temp", formatValue(state.weather?.temperature_c), "°C");
       setMetric("metric-humidity", formatValue(state.weather?.humidity_percent), "%");
@@ -195,7 +265,10 @@
     state.hardware = data.hardware || state.hardware;
     const selectedPlant = getActivePlant();
     const score = data.score;
+    state.wateringPrediction = data.watering_prediction || null;
+    renderCropAlertBanner(data.latest_crop_alert || null);
     renderMetrics();
+    renderWateringPrediction();
     getElement("#overview-plant-name").textContent = selectedPlant?.name || "No plant selected";
     getElement("#overview-plant-species").textContent =
       selectedPlant?.species ||
@@ -259,6 +332,69 @@
         ).join("")
       : '<div class="empty-line">No care events, hardware actions or sensor alerts recorded yet.</div>';
     renderChanges();
+  }
+
+  function renderWateringPrediction() {
+    const prediction = state.wateringPrediction;
+    if (!prediction) return;
+
+    let depletionText = `Learning · ${prediction.samples} calibrated readings`;
+    if (prediction.status === "ready") {
+      depletionText = `${prediction.depletion_rate}%/hour · factor ${prediction.water_factor}×`;
+    }
+
+    let timeText = "—";
+    if (prediction.hours_to_threshold != null) {
+      timeText = `${prediction.hours_to_threshold} hours`;
+    }
+
+    let temperatureText = "Within configured range";
+    if (prediction.temperature_out_of_range) {
+      temperatureText = `Outside range · clamped to ${prediction.bounded_temperature}°C`;
+    }
+
+    setText("#moisture-depletion", depletionText);
+    setText(
+      "#moisture-threshold-time",
+      timeText === "—" ? "Time to threshold —" : `${timeText} to threshold`,
+    );
+    setText("#moisture-suggested", `${prediction.suggested_threshold_percent}%`);
+    setText("#moisture-temperature-state", temperatureText);
+
+    const plant = getActivePlant();
+    const hasPlant = Boolean(plant);
+    let learningMessage = `Learning · ${prediction.samples} calibrated readings`;
+    if (prediction.status === "ready") {
+      learningMessage = `Estimate uses ${prediction.samples} calibrated readings.`;
+    }
+    if (prediction.temperature_out_of_range) {
+      learningMessage += " Temperature is outside the set range; the target is clamped.";
+    }
+
+    setText("#watering-ml-status", hasPlant ? learningMessage : "Select a plant profile to view a suggestion.");
+    setText("#watering-ml-rate", depletionText);
+    setText("#watering-ml-hours", timeText);
+    setText("#watering-ml-threshold", `${prediction.suggested_threshold_percent}%`);
+    setText("#watering-ml-factor", `${prediction.water_factor}×`);
+
+    let temperatureRange = "Not configured";
+    let moistureTargets = "Same target at both temperatures";
+    if (plant) {
+      const lowTemp = plant.watering_temp_min ?? plant.temperature_min;
+      const highTemp = plant.watering_temp_max ?? plant.temperature_max;
+      if (lowTemp != null && highTemp != null) {
+        temperatureRange = `${lowTemp}–${highTemp} °C`;
+      }
+      const coolTarget = plant.watering_threshold_cold ?? plant.watering_threshold_percent;
+      const warmTarget = plant.watering_threshold_hot ?? plant.watering_threshold_percent;
+      moistureTargets = `${coolTarget ?? "—"}% / ${warmTarget ?? "—"}%`;
+      const manualInput = getElement("#watering-manual-threshold");
+      if (manualInput && document.activeElement !== manualInput) {
+        manualInput.value = plant.watering_threshold_percent ?? "";
+      }
+    }
+    setText("#watering-ml-temperature", temperatureRange);
+    setText("#watering-ml-targets", moistureTargets);
   }
   function renderChanges() {
     if (!getElement("#overview-change-moisture")) return;
@@ -467,6 +603,9 @@
       });
     const events = [
       ...(bundle.care_events || []).map((careEvent) => ({ ...careEvent, kind: "CARE" })),
+      ...(bundle.watering_decisions || []).map((decision) => ({ ...decision, event_type: "ML watering decision", notes: `${decision.decision || "Prediction"} · depletion ${decision.depletion_rate ?? "learning"}%/hour · threshold ${decision.applied_threshold ?? decision.suggested_threshold}% · water factor ${decision.water_factor}×`, kind: "ML" })),
+      ...(bundle.crop_alerts || []).map((alert) => ({ ...alert, event_type: `${alert.severity.toUpperCase()} crop issue`, notes: `${alert.summary} · ${alert.action}`, kind: "CROP ALERT" })),
+      ...(bundle.saved_anomalies || []).map((flag) => ({ ...flag, event_type: `Saved sensor flag · ${flag.sensor}`, notes: flag.message, kind: "DATA FLAG" })),
       ...(bundle.anomalies || []).map((anomaly) => ({
         ...anomaly,
         event_type: "Anomaly",
@@ -484,7 +623,7 @@
           .join("")
       : '<div class="empty-line">No care events or anomalies were recorded in this replay window.</div>';
     getElement("#incident-note").textContent =
-      `${bundle.record_count || rows.length} recorded readings · ${bundle.care_events?.length || 0} care events · ${bundle.anomalies?.length || 0} rule-based flags. ${bundle.note || ""}`;
+      `${bundle.record_count || rows.length} sensor readings · ${bundle.crop_snapshots?.length || 0} camera snapshots · ${bundle.care_events?.length || 0} care events · ${bundle.saved_anomalies?.length || 0} saved sensor flags. ${bundle.note || ""}`;
   }
   function renderReadingsTable() {
     if (state.page !== "monitoring") return;
@@ -537,49 +676,416 @@
     refreshIcons();
   }
 
+  const cropLoopKey = "pg_crop_loop_active";
+  const cropDueKey = "pg_crop_next_capture";
+
+  function showCropAlert(alert, bannerSelector, titleSelector, summarySelector, buttonSelector) {
+    const banner = getElement(bannerSelector);
+    if (!banner) return;
+    banner.classList.toggle("hidden", !alert);
+    if (!alert) return;
+
+    const major = alert.severity === "major";
+    banner.dataset.severity = major ? "major" : "minor";
+    setText(titleSelector, major ? "Major crop alert" : "Crop issue detected · minor");
+    const action = alert.action || alert.alert_action || "dashboard_flag";
+    const actionNote = action === "buzzer_triggered"
+      ? "The buzzer is pulsing and will stop automatically after its safety timeout."
+      : major
+        ? "Buzzer unavailable; dashboard alert remains active."
+        : "Dashboard flag only; no buzzer was sounded.";
+    setText(summarySelector, `${alert.summary || alert.condition || "Review the latest crop photo."} ${actionNote}`);
+
+    const button = getElement(buttonSelector);
+    if (button) {
+      button.classList.remove("hidden");
+      button.dataset.alertId = String(alert.id || alert.alert_id || "");
+      button.textContent = major ? "Acknowledge / silence" : "Acknowledge issue";
+    }
+  }
+
+  function renderCropAlertBanner(alert) {
+    showCropAlert(alert, "#overview-crop-alert", "#overview-crop-alert-title",
+      "#overview-crop-alert-summary", "#overview-crop-alert-ack");
+    showCropAlert(alert, "#crop-alert-banner", "#crop-alert-title",
+      "#crop-alert-summary", "#ack-crop-alert");
+  }
+
+  function renderCropSnapshots(items) {
+    const list = getElement("#crop-snapshot-list");
+    if (!list) return;
+    (state.cropImageUrls || []).forEach((url) => URL.revokeObjectURL(url));
+    state.cropImageUrls = [];
+
+    if (!items.length) {
+      list.innerHTML = '<p class="empty-line">No camera snapshots saved for this plant yet.</p>';
+      return;
+    }
+
+    list.innerHTML = items.slice(0, 8).map((item) => {
+      const assessment = item.assessment || {};
+      const causes = (assessment.likely_causes || []).map(escapeHtml).join(" · ") || "None reported";
+      const nextSteps = (assessment.recommended_next_steps || []).map(escapeHtml).join(" · ") || "Review the photo and sensor context.";
+      const severity = escapeHtml((item.severity || "none").toUpperCase());
+      return `<article class="crop-snapshot-card"><img id="crop-snapshot-image-${item.id}" alt="Saved crop snapshot"/><div><span class="subtle-tag">${severity} · ${escapeHtml(formatDateTime(item.timestamp))}</span><h3>${escapeHtml(assessment.condition || "Visual review")}</h3><p><b>Visible evidence:</b> ${(assessment.visible_evidence || []).map(escapeHtml).join(" · ") || "No issue recorded"}</p><p><b>Possible causes:</b> ${causes}</p><p><b>Next steps:</b> ${nextSteps}</p><small>${escapeHtml(assessment.confidence_note || "Image-only assessment; check the plant directly.")}</small></div></article>`;
+    }).join("");
+
+    items.slice(0, 8).forEach(async (item) => {
+      try {
+        const url = await PGApi.cropSnapshotImage(item.id);
+        state.cropImageUrls.push(url);
+        const image = getElement(`#crop-snapshot-image-${item.id}`);
+        if (image) image.src = url;
+      } catch (_) {
+        // Leave the history card readable if a photo file is unavailable.
+      }
+    });
+  }
+
+  function renderArchitectureMetrics() {
+    const metrics = state.architectureMetrics;
+    if (!metrics) return;
+    setText("#architecture-daily-captures", `${metrics.planned_snapshots_per_day} per day`);
+    setText("#architecture-monthly-photos", `${metrics.snapshots_last_30_days} saved`);
+    const pumpMinutes = metrics.recorded_pump_runtime_ms_last_30_days / 60000;
+    setText("#architecture-pump-time", `${pumpMinutes.toFixed(1)} minutes`);
+
+    const fieldNames = [
+      "pump-flow", "water-cost", "camera-watts", "camera-minutes", "power-cost",
+    ];
+    const values = {};
+    fieldNames.forEach((name) => {
+      const field = getElement(`#estimate-${name}`);
+      if (!field) return;
+      const saved = localStorage.getItem(`pg_estimate_${name}`);
+      if (saved !== null && document.activeElement !== field) field.value = saved;
+      values[name] = field.value === "" ? null : Number(field.value);
+    });
+
+    const runtimeMinutes = pumpMinutes;
+    const waterLitres = values["pump-flow"] == null
+      ? null
+      : runtimeMinutes * values["pump-flow"] / 1000;
+    const cameraEnergyKwh = values["camera-watts"] == null || values["camera-minutes"] == null
+      ? null
+      : values["camera-watts"] * values["camera-minutes"] * metrics.planned_snapshots_per_day * 30 / 60 / 1000;
+
+    let result = "";
+    if (waterLitres == null) {
+      result = "Add measured pump flow to estimate 30-day water use.";
+    } else {
+      result = `Estimated water: ${waterLitres.toFixed(2)} L over 30 days`;
+      if (values["water-cost"] != null) {
+        result += ` · Water cost: ₹${(waterLitres * values["water-cost"]).toFixed(2)}`;
+      }
+    }
+    if (cameraEnergyKwh != null) {
+      result += ` · Camera energy: ${cameraEnergyKwh.toFixed(3)} kWh`;
+      if (values["power-cost"] != null) {
+        result += ` · Power cost: ₹${(cameraEnergyKwh * values["power-cost"]).toFixed(2)}`;
+      }
+    } else {
+      result += " · Enter camera power and minutes per photo to estimate energy.";
+    }
+    setText("#architecture-estimate", result);
+  }
+
+  function updateCompareButton() {
+    const button = getElement("#compare-photos");
+    if (button) {
+      button.disabled = !(
+        getElement("#before-photo")?.files[0] &&
+        getElement("#after-photo")?.files[0] &&
+        state.activeId
+      );
+    }
+  }
+
+  function updateComparePreview(inputId, previewId) {
+    const input = getElement(inputId);
+    const image = getElement(previewId);
+    if (!input || !image) return;
+    if (image.dataset.objectUrl) URL.revokeObjectURL(image.dataset.objectUrl);
+    const file = input.files[0];
+    image.dataset.objectUrl = file ? URL.createObjectURL(file) : "";
+    image.src = image.dataset.objectUrl;
+    image.closest(".upload-zone")?.classList.toggle("has-image", !!file);
+    updateCompareButton();
+  }
+
+  async function refreshCropWatch() {
+    if (!state.activeId || !PGApi.connected()) return;
+    try {
+      const [snapshots, alerts] = await Promise.all([
+        PGApi.cropSnapshots(state.activeId),
+        PGApi.cropAlerts(state.activeId),
+      ]);
+      renderCropSnapshots(snapshots.items || []);
+      const alert = (alerts.items || [])[0] || null;
+      renderCropAlertBanner(alert);
+    } catch (error) {
+      setText("#camera-state", "Local history unavailable");
+    }
+  }
+
+  function updateCropScheduleLabel() {
+    const due = Number(localStorage.getItem(cropDueKey));
+    const text = due ? new Date(due).toLocaleString() : "Not scheduled";
+    setText("#crop-next-capture", text);
+  }
+
+  function scheduleNextCropCapture(dueTime) {
+    clearTimeout(state.cropCaptureTimer);
+    localStorage.setItem(cropDueKey, String(dueTime));
+    updateCropScheduleLabel();
+    const waitMs = Math.max(1000, dueTime - Date.now());
+
+    state.cropCaptureTimer = setTimeout(async () => {
+      if (!state.cropCameraStream) {
+        setText("#camera-state", "Camera stopped · schedule paused");
+        return;
+      }
+      try {
+        const photo = await captureCropPhoto();
+        await sendCropSnapshot(photo);
+      } catch (error) {
+        toast(`Scheduled photo could not be saved: ${error.message}`, "error");
+      }
+      scheduleNextCropCapture(Date.now() + 6 * 60 * 60 * 1000);
+    }, waitMs);
+  }
+
+  async function startCropCamera() {
+    const video = getElement("#crop-camera-video");
+    if (!video || !navigator.mediaDevices?.getUserMedia) {
+      toast("This browser cannot open a camera. Use HTTPS or choose a browser with camera support.", "error");
+      return;
+    }
+    if (!state.activeId) {
+      toast("Select a plant profile before starting crop watch.", "error");
+      return;
+    }
+    try {
+      const isMobile = Boolean(navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+      state.cropCameraStream = await navigator.mediaDevices.getUserMedia({
+        video: isMobile ? { facingMode: { ideal: "environment" } } : true,
+        audio: false,
+      });
+      video.srcObject = state.cropCameraStream;
+      getElement("#crop-camera-placeholder")?.classList.add("hidden");
+      getElement("#start-crop-camera").disabled = true;
+      getElement("#stop-crop-camera").disabled = false;
+      getElement("#capture-crop-now").disabled = false;
+      getElement("#start-crop-loop").disabled = false;
+      setText("#camera-state", "Camera is live");
+
+      if (localStorage.getItem(cropLoopKey) === "yes") {
+        const savedDue = Number(localStorage.getItem(cropDueKey));
+        scheduleNextCropCapture(savedDue > 0 ? savedDue : Date.now());
+        getElement("#stop-crop-loop").disabled = false;
+      }
+    } catch (error) {
+      toast(`Could not start the camera: ${error.message}`, "error");
+    }
+  }
+
+  function stopCropCamera() {
+    if (state.cropCameraStream) {
+      state.cropCameraStream.getTracks().forEach((track) => track.stop());
+      state.cropCameraStream = null;
+    }
+    const video = getElement("#crop-camera-video");
+    if (video) video.srcObject = null;
+    clearTimeout(state.cropCaptureTimer);
+    localStorage.setItem(cropLoopKey, "no");
+    getElement("#crop-camera-placeholder")?.classList.remove("hidden");
+    setText("#camera-state", "Camera off");
+    if (getElement("#start-crop-camera")) getElement("#start-crop-camera").disabled = false;
+    if (getElement("#stop-crop-camera")) getElement("#stop-crop-camera").disabled = true;
+    if (getElement("#capture-crop-now")) getElement("#capture-crop-now").disabled = true;
+    if (getElement("#start-crop-loop")) getElement("#start-crop-loop").disabled = true;
+    if (getElement("#stop-crop-loop")) getElement("#stop-crop-loop").disabled = true;
+  }
+
+  function startCropLoop() {
+    if (!state.cropCameraStream) {
+      toast("Start the camera before scheduling photos.", "error");
+      return;
+    }
+    localStorage.setItem(cropLoopKey, "yes");
+    const due = Number(localStorage.getItem(cropDueKey)) || Date.now() + 6 * 60 * 60 * 1000;
+    scheduleNextCropCapture(due);
+    getElement("#stop-crop-loop").disabled = false;
+    setText("#camera-state", "Six-hour loop is running");
+  }
+
+  function stopCropLoop() {
+    clearTimeout(state.cropCaptureTimer);
+    state.cropCaptureTimer = null;
+    localStorage.setItem(cropLoopKey, "no");
+    localStorage.removeItem(cropDueKey);
+    updateCropScheduleLabel();
+    if (getElement("#stop-crop-loop")) getElement("#stop-crop-loop").disabled = true;
+    setText("#camera-state", state.cropCameraStream ? "Camera is live" : "Camera off");
+  }
+
+  function captureCropPhoto() {
+    const video = getElement("#crop-camera-video");
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      throw new Error("The camera has not produced a frame yet.");
+    }
+
+    const scale = Math.min(1, 2048 / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          reject(new Error("The browser could not create a photo."));
+          return;
+        }
+        resolve(new File([blob], `crop-${Date.now()}.jpg`, { type: "image/jpeg" }));
+      }, "image/jpeg", 0.88);
+    });
+  }
+
+  async function sendCropSnapshot(photo) {
+    if (!state.activeId) {
+      toast("Select a plant profile before saving a photo.", "error");
+      return;
+    }
+    const result = await withLoading(
+      "Saving crop photo and checking for visible issues",
+      () => PGApi.captureCropSnapshot(state.activeId, photo, state.weather),
+      "Saving the photo and asking the local backend to assess it with this plant's recent context.",
+    );
+    const severity = result.assessment?.severity || "none";
+    toast(severity === "major" ? "Major crop alert recorded." : severity === "minor" ? "Minor crop issue recorded." : "Crop photo and assessment saved.");
+    await refreshCropWatch();
+    return result;
+  }
+
+  async function acknowledgeVisibleCropAlert(button) {
+    const alertId = Number(button?.dataset.alertId);
+    if (!alertId) return;
+    try {
+      await PGApi.acknowledgeCropAlert(alertId);
+      toast("Crop alert acknowledged.");
+      await refreshCropWatch();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
   async function refreshAll() {
     if (!PGApi.connected()) {
-      setStatus(false);
+      showCachedDashboard();
       return;
     }
     try {
       const needsReadings = ["overview", "monitoring", "fire"].includes(state.page);
       const readingLimit = state.page === "monitoring" ? 10000 : 300;
-      const [status, readings, profiles, replay] = await Promise.all([
-        PGApi.status(),
-        needsReadings ? PGApi.readings(readingLimit) : Promise.resolve({ items: [] }),
-        PGApi.profiles(),
-        state.page === "monitoring" ? PGApi.incidentReplay(state.activeId || null, 500).catch(() => null) : Promise.resolve(null),
-      ]);
-
+      const [status, profiles] = await Promise.all([PGApi.status(), PGApi.profiles()]);
       state.hardware = status.hardware || {};
-      state.latest = status.latest || {};
-      state.readings = readings.items || [];
-      state.incidentReplay = replay;
-
       const previousPlantId = state.activeId;
       state.profiles = profiles.items || [];
       populateProfiles();
       if (previousPlantId !== state.activeId) localStorage.setItem("pg_active_plant", state.activeId);
+      if (state.activeProfileSyncedId !== state.activeId && PGApi.authorized()) {
+        try {
+          await PGApi.setActiveProfile(state.activeId);
+          state.activeProfileSyncedId = state.activeId;
+        } catch (_) {
+          state.activeProfileSyncedId = null;
+        }
+      }
+      const [readings, replay] = await Promise.all([
+        needsReadings
+          ? PGApi.readings(readingLimit, state.activeId)
+          : state.activeId
+            ? PGApi.readings(1, state.activeId)
+            : Promise.resolve({ items: [] }),
+        state.page === "monitoring"
+          ? PGApi.incidentReplay(state.activeId || null, 500).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      state.latest = readings.items?.at(-1) || (state.activeId ? {} : status.latest) || {};
+      state.readings = readings.items || [];
+      state.incidentReplay = replay;
 
       if (state.page === "overview") {
-        const overview = await PGApi.overview(state.activeId || null, state.weather);
-        renderOverview(overview);
+        state.overviewData = await PGApi.overview(state.activeId || null, state.weather);
+        renderOverview(state.overviewData);
       }
       if (["overview", "monitoring"].includes(state.page)) renderMetrics();
+      if (["monitoring", "watering"].includes(state.page) && state.activeId) {
+        state.wateringPrediction = await PGApi.wateringPrediction(state.activeId, state.weather).catch(() => null);
+        renderWateringPrediction();
+      }
+      if (state.page === "settings") {
+        state.architectureMetrics = await PGApi.architectureMetrics(state.activeId).catch(() => null);
+        renderArchitectureMetrics();
+      }
       if (state.page === "monitoring") {
         renderMonitorDetails();
         drawCharts();
         renderReadingsTable();
         renderIncidentReplay();
+        await refreshCropWatch();
       }
       if (state.page === "fire") renderFireStatus();
       setStatus(true, state.hardware.arduino_connected ? "Arduino logger online" : "API connected · logger offline");
+      localStorage.setItem("pg_cached_dashboard", JSON.stringify({
+        latest: state.latest,
+        readings: state.readings,
+        hardware: state.hardware,
+        profiles: state.profiles,
+        incidentReplay: state.incidentReplay,
+        overviewData: state.overviewData,
+        savedAt: Date.now(),
+      }));
     } catch (error) {
-      setStatus(false, error.message);
+      showCachedDashboard(error.message);
       const connectionResult = getElement("#connection-result");
       if (connectionResult && /401|403/.test(error.message)) connectionResult.className = "connection-result error";
     }
+  }
+
+  function showCachedDashboard(reason = "Local connection is unavailable") {
+    let saved;
+    try {
+      saved = JSON.parse(localStorage.getItem("pg_cached_dashboard") || "null");
+    } catch (_) {
+      saved = null;
+    }
+    setStatus(false, "Offline · showing the last saved readings");
+    if (!saved) return;
+
+    state.latest = saved.latest || {};
+    state.readings = saved.readings || [];
+    state.hardware = saved.hardware || {};
+    state.profiles = saved.profiles || [];
+    state.incidentReplay = saved.incidentReplay || null;
+    state.overviewData = saved.overviewData || null;
+    populateProfiles();
+    renderMetrics();
+
+    if (state.page === "overview") {
+      const cachedOverview = state.overviewData || {};
+      renderOverview({ ...cachedOverview, latest: state.latest, hardware: state.hardware });
+    }
+    if (state.page === "monitoring") {
+      renderMonitorDetails();
+      drawCharts();
+      renderReadingsTable();
+      renderIncidentReplay();
+      renderCropAlertBanner(null);
+    }
+    setText("#camera-state", "Local backend unavailable");
+    if (reason) document.body.dataset.connectionMessage = `Offline · showing the last saved readings. ${reason}`;
   }
 
   async function refreshHardware() {
@@ -665,6 +1171,10 @@
       temperature_max: "profile-temperature-max",
       humidity_min: "profile-humidity-min",
       humidity_max: "profile-humidity-max",
+      watering_threshold_percent: "profile-watering-threshold",
+      watering_threshold_cold: "profile-watering-cold",
+      watering_threshold_hot: "profile-watering-hot",
+      watering_modifier_max: "profile-watering-modifier",
     };
     Object.entries(map).forEach(([fieldName, elementId]) => {
       getElement(`#${elementId}`).value = profile?.[fieldName] ?? "";
@@ -688,6 +1198,12 @@
       temperature_max: readNumberField("profile-temperature-max"),
       humidity_min: readNumberField("profile-humidity-min"),
       humidity_max: readNumberField("profile-humidity-max"),
+      watering_threshold_percent: readNumberField("profile-watering-threshold") ?? 30,
+      watering_temp_min: readNumberField("profile-temperature-min"),
+      watering_temp_max: readNumberField("profile-temperature-max"),
+      watering_threshold_cold: readNumberField("profile-watering-cold"),
+      watering_threshold_hot: readNumberField("profile-watering-hot"),
+      watering_modifier_max: readNumberField("profile-watering-modifier") ?? 1.25,
     };
   }
   async function renderPassport() {
@@ -701,6 +1217,7 @@
     getElement("#passport-id").textContent = `PG-${String(plantProfile.id).padStart(4, "0")}`;
     getElement("#passport-location").textContent = plantProfile.location || "Not recorded";
     getElement("#passport-last-seen").textContent = formatDateTime(latestReadings.timestamp);
+    setText("#passport-csv",plantProfile.selected_csv||"No file selected");
     getElement("#passport-moisture").textContent = formatValue(latestReadings.moisture);
     getElement("#passport-light").textContent = formatValue(latestReadings.light);
     getElement("#passport-temp").textContent = state.weather
@@ -727,6 +1244,27 @@
           `<div class="target-chip"><span>${target.label}</span><b>${plantProfile[target.minimum]} – ${plantProfile[target.maximum]} ${target.unit}</b></div>`,
         ).join("")
       : '<span class="empty-line">No target ranges configured.</span>';
+    const openAlert = (passportData.crop_alerts || []).find((alert) => alert.status === "active");
+    setText("#passport-crop-alert", openAlert
+      ? `${openAlert.severity.toUpperCase()} · ${openAlert.summary}`
+      : "No open crop alerts.");
+    const cropHistory = getElement("#passport-crop-history");
+    const snapshots = passportData.crop_snapshots || [];
+    if (cropHistory) {
+      cropHistory.innerHTML = snapshots.length
+        ? snapshots.slice(0, 4).map((snapshot) => {
+            const assessment = snapshot.assessment || {};
+            return `<div class="passport-crop-row"><img id="passport-crop-${snapshot.id}" alt="Crop photo ${formatDateTime(snapshot.timestamp)}"/><div><b>${escapeHtml((snapshot.severity || "none").toUpperCase())} · ${escapeHtml(assessment.condition || "Visual review")}</b><small>${escapeHtml(formatDateTime(snapshot.timestamp))}</small><p>${escapeHtml(assessment.confidence_note || "Review the photo directly.")}</p></div></div>`;
+          }).join("")
+        : '<p class="empty-line">No saved camera snapshots for this plant.</p>';
+      snapshots.slice(0, 4).forEach(async (snapshot) => {
+        try {
+          const url = await PGApi.cropSnapshotImage(snapshot.id);
+          const image = getElement(`#passport-crop-${snapshot.id}`);
+          if (image) image.src = url;
+        } catch (_) {}
+      });
+    }
     state.passportData = passportData;
   }
 
@@ -863,8 +1401,7 @@
   getElements(".nav-dropdown-button").forEach((button) => {
     button.addEventListener("click", () => {
       const dropdown = button.closest(".nav-dropdown");
-      const isOpen = dropdown.classList.toggle("open");
-      button.setAttribute("aria-expanded", String(isOpen));
+      dropdown.classList.toggle("open");
     });
   });
   getElement("#menu-toggle")?.addEventListener("click", () => getElement("#site-nav").classList.toggle("open"));
@@ -884,6 +1421,7 @@
       getElement("#after-photo")?.files[0] &&
       state.activeId
     );
+    if(PGApi.authorized()) {try{await PGApi.setActiveProfile(state.activeId);state.activeProfileSyncedId=state.activeId;}catch(error){toast(error.message,"error");}}
     await refreshAll();
     if (state.page === "plants") fillProfileForm(getActivePlant());
     if (state.page === "phytocare") loadHistory().catch(() => {});
@@ -939,6 +1477,97 @@
     downloadLink.click();
     URL.revokeObjectURL(downloadLink.href);
   });
+  getElement("#profile-csv-new")?.addEventListener("click", async () => {
+    try {
+      await setProfileCsv("new.csv");
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
+  const csvSelectors = [
+    getElement("#profile-csv-select"),
+    getElement("#monitor-csv-select"),
+  ].filter(Boolean);
+  csvSelectors.forEach((select) => {
+    select.addEventListener("change", async () => {
+      if (!select.value) return;
+
+      try {
+        await setProfileCsv(select.value);
+      } catch (error) {
+        const isAnotherPlantFile = error.message.includes("belongs to another plant");
+        const userConfirmed = isAnotherPlantFile && window.confirm(
+          `${error.message}\n\nLink this file to the selected profile?`,
+        );
+
+        if (userConfirmed) {
+          try {
+            await setProfileCsv(select.value, true);
+          } catch (linkError) {
+            toast(linkError.message, "error");
+          }
+        } else {
+          toast(error.message, "error");
+        }
+
+        loadProfileCsv().catch(() => {});
+      }
+    });
+  });
+
+  async function downloadSelectedProfileCsv() {
+    if (!state.activeId) {
+      toast("Select a plant profile first.", "error");
+      return;
+    }
+
+    try {
+      const download = await PGApi.downloadProfileCsv(state.activeId);
+      const url = URL.createObjectURL(download.blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = download.filename;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+  getElement("#monitor-csv-download")?.addEventListener("click",downloadSelectedProfileCsv);
+  getElement("#profile-csv-download")?.addEventListener("click",downloadSelectedProfileCsv);
+  getElement("#toggle-csv-view")?.addEventListener("click", () => {
+    const viewer = getElement("#csv-data-panel");
+    if (!viewer) return;
+    viewer.open = !viewer.open;
+    if (viewer.open) viewer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+
+  async function applyWateringSuggestion(threshold = null) {
+    if (!state.activeId || !state.wateringPrediction) {
+      toast("Select a plant profile to use a watering suggestion.", "error");
+      return;
+    }
+
+    try {
+      const decision = threshold == null ? "ML suggestion accepted" : "Manual threshold override";
+      await PGApi.applyWateringPrediction(state.activeId, threshold, decision);
+      toast("Suggested threshold saved. Firmware safeguards still control watering.");
+      await refreshAll();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  }
+
+  getElement("#apply-moisture-suggestion")?.addEventListener("click", applyWateringSuggestion);
+  getElement("#apply-moisture-suggestion-watering")?.addEventListener("click", applyWateringSuggestion);
+  getElement("#save-manual-watering-threshold")?.addEventListener("click", () => {
+    const value = Number(getElement("#watering-manual-threshold")?.value);
+    if (!Number.isFinite(value) || value < 5 || value > 90) {
+      toast("Enter a manual moisture threshold from 5% to 90%.", "error");
+      return;
+    }
+    applyWateringSuggestion(value);
+  });
   getElement("#new-profile-btn")?.addEventListener("click", () => {
     fillProfileForm();
     getElement("#profile-form-panel").scrollIntoView({
@@ -974,6 +1603,7 @@
         state.activeId = String(saved.id);
         localStorage.setItem("pg_active_plant", state.activeId);
         getElement("#active-plant").value = state.activeId;
+        if(PGApi.authorized()){await PGApi.setActiveProfile(state.activeId);state.activeProfileSyncedId=state.activeId;}
       }
       fillProfileForm();
       toast("Plant profile saved.");
@@ -1095,6 +1725,50 @@
   // PHYTOCARE and identification uploads
   filePreview(getElement("#scan-photo"), "#scan-preview", getElement("#run-scan"));
   filePreview(getElement("#identify-photo"), "#identify-preview", getElement("#identify-plant"));
+  const identificationResult = getElement("#identify-result");
+  const chatWindow = getElement("#chat-window");
+  if (identificationResult && chatWindow) {
+    chatWindow.append(identificationResult);
+  }
+
+  const imageChoice = getElement("#image-choice");
+  getElement("#image-attach")?.addEventListener("click", () => {
+    const isPhoneOrTablet = Boolean(
+      navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent),
+    );
+
+    if (isPhoneOrTablet) {
+      imageChoice?.classList.toggle("hidden");
+    } else {
+      getElement("#identify-photo")?.click();
+    }
+  });
+  getElement("#choose-camera")?.addEventListener("click", () => {
+    imageChoice?.classList.add("hidden");
+    getElement("#identify-camera")?.click();
+  });
+  getElement("#choose-file")?.addEventListener("click", () => {
+    imageChoice?.classList.add("hidden");
+    getElement("#identify-photo")?.click();
+  });
+
+  const imageInputs = [
+    getElement("#identify-photo"),
+    getElement("#identify-camera"),
+  ].filter(Boolean);
+  imageInputs.forEach((input) => {
+    input.addEventListener("change", () => {
+      if (!input.files || !input.files[0]) return;
+
+      if (input.id === "identify-camera") {
+        const fileTransfer = new DataTransfer();
+        fileTransfer.items.add(input.files[0]);
+        getElement("#identify-photo").files = fileTransfer.files;
+      }
+
+      getElement("#identify-plant")?.click();
+    });
+  });
   getElement("#scan-photo")?.addEventListener(
     "change",
     () =>
@@ -1122,28 +1796,8 @@
       toast("Saplocare assessment complete.");
     } catch (_) {}
   });
-  getElement("#before-photo")?.addEventListener("change", () => {
-    const f = getElement("#before-photo").files[0];
-    const img = getElement("#before-preview");
-    img.src = f ? URL.createObjectURL(f) : "";
-    img.closest(".upload-zone").classList.toggle("has-image", !!f);
-    getElement("#compare-photos").disabled = !(
-      getElement("#before-photo").files[0] &&
-      getElement("#after-photo").files[0] &&
-      state.activeId
-    );
-  });
-  getElement("#after-photo")?.addEventListener("change", () => {
-    const f = getElement("#after-photo").files[0];
-    const img = getElement("#after-preview");
-    img.src = f ? URL.createObjectURL(f) : "";
-    img.closest(".upload-zone").classList.toggle("has-image", !!f);
-    getElement("#compare-photos").disabled = !(
-      getElement("#before-photo").files[0] &&
-      getElement("#after-photo").files[0] &&
-      state.activeId
-    );
-  });
+  getElement("#before-photo")?.addEventListener("change", () => updateComparePreview("#before-photo", "#before-preview"));
+  getElement("#after-photo")?.addEventListener("change", () => updateComparePreview("#after-photo", "#after-preview"));
   getElement("#compare-photos")?.addEventListener("click", async () => {
     try {
       const d = await withLoading(
@@ -1181,6 +1835,29 @@
       .catch((e) => toast(e.message, "error")),
   );
   getElement("#replay-position")?.addEventListener("input", () => renderIncidentReplay());
+  getElement("#start-crop-camera")?.addEventListener("click", startCropCamera);
+  getElement("#stop-crop-camera")?.addEventListener("click", stopCropCamera);
+  getElement("#start-crop-loop")?.addEventListener("click", startCropLoop);
+  getElement("#stop-crop-loop")?.addEventListener("click", stopCropLoop);
+  getElement("#capture-crop-now")?.addEventListener("click", async () => {
+    try {
+      await sendCropSnapshot(await captureCropPhoto());
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
+  getElement("#ack-crop-alert")?.addEventListener("click", (event) =>
+    acknowledgeVisibleCropAlert(event.currentTarget),
+  );
+  getElement("#overview-crop-alert-ack")?.addEventListener("click", (event) =>
+    acknowledgeVisibleCropAlert(event.currentTarget),
+  );
+  updateCropScheduleLabel();
+  if (state.page === "monitoring") refreshCropWatch();
+  window.addEventListener("beforeunload", () => {
+    state.cropCameraStream?.getTracks().forEach((track) => track.stop());
+    clearTimeout(state.cropCaptureTimer);
+  });
   getElement("#identify-plant")?.addEventListener("click", async () => {
     const file = getElement("#identify-photo").files[0];
     if (!file) return;
@@ -1283,6 +1960,18 @@
     }),
   );
 
+  ["pump-flow", "water-cost", "camera-watts", "camera-minutes", "power-cost"].forEach((name) => {
+    const field = getElement(`#estimate-${name}`);
+    if (!field) return;
+    const key = `pg_estimate_${name}`;
+    const saved = localStorage.getItem(key);
+    if (saved !== null) field.value = saved;
+    field.addEventListener("input", () => {
+      localStorage.setItem(key, field.value);
+      renderArchitectureMetrics();
+    });
+  });
+
   refreshIcons();
   if (state.page === "plants") fillProfileForm();
   if (PGApi.connected()) {
@@ -1295,6 +1984,9 @@
       }
       if (state.page === "passport" && state.activeId) renderPassport().catch(() => {});
     });
+  } else showCachedDashboard();
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("./service-worker.js").catch(() => {});
   }
   const pollingInterval = state.page === "monitoring" ? 20000 : 4000;
   setInterval(updateSaplocareReminder, 60000);

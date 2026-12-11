@@ -21,22 +21,23 @@
 <link href="css/saploguard-palette.css" rel="stylesheet"/>
 <link href="css/saploguard-panels.css" rel="stylesheet"/>
 <link href="css/saploguard-organic.css" rel="stylesheet"/>
+<link href="css/saploguard-refresh.css" rel="stylesheet"/>
 </head>
 <body data-page="settings">
 <div class="app-shell">
 <header class="site-header" id="sidebar">
 <div class="brand-row">
-<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<button class="menu-toggle" id="menu-toggle" title="Toggle navigation" type="button"><span></span><span></span><span></span></button>
+<a class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
 <a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
-<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
 </div>
-<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<nav class="nav-list site-nav" id="site-nav">
 <a class="nav-item" href="index.html">Overview</a>
 <a class="nav-item" href="monitoring.html">Monitoring</a>
 <a class="nav-item" href="fire-detection.html">Fire Detection</a>
 <a class="nav-item" href="watering.html">Watering</a>
 <div class="nav-dropdown">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="helper.html">Helper</a>
 <a class="" href="saplocare.html">Saplocare</a>
@@ -44,14 +45,15 @@
 </div>
 <a class="nav-item" href="plant-profiles.html">Plant Profiles</a>
 <div class="nav-dropdown active-group">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="digital-passport.html">Digital Passport</a>
-<a aria-current="page" class="active" href="settings.html">Settings</a>
+<a class="active" href="settings.html">Settings</a>
 </div>
 </div>
 </nav>
 <div class="header-plant-select">
+<button class="theme-toggle" id="theme-toggle" title="Switch to dark mode" type="button">☾</button>
 <label for="active-plant">Active plant</label>
 <select id="active-plant"><option value="">Select a plant</option></select>
 </div>
@@ -114,6 +116,16 @@
                   · Pump</small></div>
 </div>
 </article>
+<article class="panel architecture-field-panel">
+<div class="panel-heading"><div><span class="section-index">Prototype to field plan</span><h3>Camera and farm deployment</h3><p>The exhibition build runs at the edge; the scaled design keeps sensing local and sends summaries through a gateway.</p></div></div>
+<div class="architecture-comparison">
+<div class="architecture-column"><span class="subtle-tag">Current demo</span><h3>One crop patch</h3><ul><li>Arduino sensors and protected low-voltage pump</li><li>Spare phone camera; local Python + SQLite</li><li>6-hour image checks; local AI service when available</li><li>Dashboard stays usable from cached files during network loss</li></ul></div>
+<div class="architecture-column"><span class="subtle-tag">Scaled farm</span><h3>Many field nodes</h3><ul><li>Low-power soil and climate nodes in weatherproof enclosures</li><li>Camera module with scheduled capture and local buffering</li><li>Solar / battery power with a nearby gateway</li><li>Gateway batches summaries; alerts stay local if internet drops</li></ul></div>
+</div>
+<div class="architecture-metrics"><div class="architecture-metric"><span>Planned visual checks</span><b id="architecture-daily-captures">4 per day</b></div><div class="architecture-metric"><span>Photos saved, last 30 days</span><b id="architecture-monthly-photos">—</b></div><div class="architecture-metric"><span>Recorded pump runtime, last 30 days</span><b id="architecture-pump-time">—</b></div></div>
+<div class="architecture-cost-inputs"><label class="field"><span>PUMP FLOW · mL/MIN</span><input id="estimate-pump-flow" min="0" step="1" type="number" placeholder="Measure your pump"/></label><label class="field"><span>WATER COST · ₹/L</span><input id="estimate-water-cost" min="0" step="0.01" type="number" placeholder="Optional"/></label><label class="field"><span>CAMERA POWER · W</span><input id="estimate-camera-watts" min="0" step="0.1" type="number" placeholder="Device specification"/></label><label class="field"><span>CAMERA MINUTES / PHOTO</span><input id="estimate-camera-minutes" min="0" step="0.5" type="number" value="1"/></label><label class="field"><span>POWER COST · ₹/kWh</span><input id="estimate-power-cost" min="0" step="0.01" type="number" placeholder="Optional"/></label></div>
+<div class="architecture-cost-result" id="architecture-estimate">Add measured pump flow and local rates to estimate water use and cost.</div><p class="fine-print">Photo plan is 4 captures per day. Water use is estimated from recorded completed pump runtime and the flow rate you enter. Cost uses your local rates; blank values are not guessed.</p>
+</article>
 <article class="panel deployment-panel">
 <div><span class="section-index">Vercel deployment</span>
 <h3>Ready for static hosting</h3>
@@ -126,10 +138,10 @@
 </article>
 </section>
 </div>
-<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+<footer class="app-footer"><span>SAPLOGUARD - Shaishan &amp; Swayam.</span></footer>
 </main>
 </div>
-<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="toast-region" id="toast-region"></div>
 <div class="loading-overlay hidden" id="loading-overlay">
 <div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
 <p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>

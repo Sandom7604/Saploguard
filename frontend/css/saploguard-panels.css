@@ -112,6 +112,15 @@
   padding-bottom: 6px;
 }
 
+.chat-composer { display:flex; align-items:flex-end; gap:10px; }
+.chat-composer textarea { flex:1; min-height:54px; max-height:180px; resize:vertical; }
+.image-choice { display:flex; gap:10px; margin-top:10px; }
+.image-attach-button { flex:0 0 48px; }
+.reading-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+body[data-page="ai-hub"] .ai-hub-grid { grid-template-columns:minmax(0,1fr); }
+body[data-page="ai-hub"] .chat-window { min-height:420px; max-height:65vh; }
+body[data-page="ai-hub"] .chat-composer textarea { min-height:68px; padding:16px; font-size:16px; }
+
 /* CSV remains compact while its table rows get more comfortable padding. */
 .csv-panel {
   padding: 0 !important;

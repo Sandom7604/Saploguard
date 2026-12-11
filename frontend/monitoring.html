@@ -21,22 +21,23 @@
 <link href="css/saploguard-palette.css" rel="stylesheet"/>
 <link href="css/saploguard-panels.css" rel="stylesheet"/>
 <link href="css/saploguard-organic.css" rel="stylesheet"/>
+<link href="css/saploguard-refresh.css" rel="stylesheet"/>
 </head>
 <body data-page="monitoring">
 <div class="app-shell">
 <header class="site-header" id="sidebar">
 <div class="brand-row">
-<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<button class="menu-toggle" id="menu-toggle" title="Toggle navigation" type="button"><span></span><span></span><span></span></button>
+<a class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
 <a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
-<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
 </div>
-<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<nav class="nav-list site-nav" id="site-nav">
 <a class="nav-item" href="index.html">Overview</a>
-<a aria-current="page" class="nav-item active" href="monitoring.html">Monitoring</a>
+<a class="nav-item active" href="monitoring.html">Monitoring</a>
 <a class="nav-item" href="fire-detection.html">Fire Detection</a>
 <a class="nav-item" href="watering.html">Watering</a>
 <div class="nav-dropdown">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="helper.html">Helper</a>
 <a class="" href="saplocare.html">Saplocare</a>
@@ -44,7 +45,7 @@
 </div>
 <a class="nav-item" href="plant-profiles.html">Plant Profiles</a>
 <div class="nav-dropdown">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="digital-passport.html">Digital Passport</a>
 <a class="" href="settings.html">Settings</a>
@@ -52,6 +53,7 @@
 </div>
 </nav>
 <div class="header-plant-select">
+<button class="theme-toggle" id="theme-toggle" title="Switch to dark mode" type="button">☾</button>
 <label for="active-plant">Active plant</label>
 <select id="active-plant"><option value="">Select a plant</option></select>
 </div>
@@ -63,10 +65,16 @@
 <div><h1>Monitoring</h1><p class="page-intro">Sensor readings and history.</p></div>
 <div class="monitor-controls"><label class="field compact-field"><span>Time range</span><select id="monitor-period"><option value="24h">24 hours</option><option value="7d">7 days</option><option value="30d">30 days</option><option value="all">All available data (max 10,000)</option></select></label><button class="button button-soft" id="refresh-data"><i data-lucide="refresh-cw"></i> Refresh</button></div>
 </div>
+<section class="panel crop-camera-panel" id="crop-camera-section">
+<div class="panel-heading"><div><h2>CAMERA MONITORING</h2><p>View the Crop using a remote camera</p></div><span class="subtle-tag" id="camera-state">OFF </span></div>
+<div class="crop-camera-layout"><div class="crop-video-wrap"><video id="crop-camera-video" autoplay muted playsinline></video><div class="crop-video-placeholder" id="crop-camera-placeholder">Start the camera to preview the crop.</div></div><div class="crop-camera-controls"><div class="crop-schedule-readout"><span>Next scheduled review</span><b id="crop-next-capture">Not scheduled</b></div><div class="crop-camera-buttons"><button class="button button-soft" id="start-crop-camera" type="button">Start camera</button><button class="button button-quiet" id="stop-crop-camera" type="button" disabled>Stop camera</button><button class="button button-primary" id="capture-crop-now" type="button" disabled>Capture now</button><button class="button button-primary" id="start-crop-loop" type="button" disabled>Start 6-hour checks</button><button class="button button-danger" id="stop-crop-loop" type="button" disabled>Stop the checks</button></div><p class="fine-print">Keep this page open with the camera running. Phones may pause camera access when locked or the browser is in the background. Images are stored on the local SaploGuard computer.</p></div></div>
+<div class="crop-alert-banner hidden" id="crop-alert-banner" role="status"><div><b id="crop-alert-title">Crop issue</b><p id="crop-alert-summary"></p></div><button class="button button-soft hidden" id="ack-crop-alert" type="button">Silence</button></div>
+<div class="crop-snapshot-list" id="crop-snapshot-list"><p class="empty-line">No pictures saved for this plant yet.</p></div>
+</section>
 <section class="monitor-section">
-<div class="section-heading-row"><div><h2>Soil moisture</h2></div><span class="live-tag"><i></i> Latest reading</span></div>
+<div class="section-heading-row"><div><h2>SOIL MOISTURE </h2></div><span class="live-tag"></span></div>
 <article class="panel monitor-detail-panel">
-<div class="detail-reading"><span>Current reading</span><strong id="monitor-moisture">—</strong><small id="monitor-moisture-pct">Uncalibrated</small></div>
+<div class="detail-reading"><span>Current reading</span><strong id="monitor-moisture">_</strong><small id="monitor-moisture-pct">Uncalibrated Raw Reading</small></div>
 <div class="detail-stat"><span>Previous</span><b id="monitor-moisture-previous">—</b></div><div class="detail-stat"><span>Change in range</span><b id="monitor-moisture-change">—</b></div>
 <div class="detail-stat"><span>Minimum / maximum</span><b id="monitor-moisture-minmax">— / —</b></div><div class="detail-stat"><span>Preferred range</span><b id="monitor-moisture-range">Not set</b></div><div class="detail-stat"><span>Sensor condition</span><b id="monitor-moisture-sensor-state">Unknown</b></div>
 </article>
@@ -82,27 +90,25 @@
 <article class="panel chart-panel"><div class="panel-heading"><div><span class="section-index">History</span><h3>Light sensor history</h3><p>LDR readings.</p></div></div><div class="chart-wrap monitor-chart"><canvas id="monitor-light-chart"></canvas></div></article>
 </section>
 <section class="monitor-section">
-<div class="section-heading-row"><div><span class="section-index">Environmental conditions</span><h2>Temperature and humidity</h2></div><span class="subtle-tag">Weather data</span></div>
+<div class="section-heading-row"><div><span class="section-index">Environmental conditions</span><h2>Temperature and humidity</h2></div></div>
 <div class="environment-grid">
-<article class="panel weather-reading-panel"><div class="weather-current"><div><span>Temperature</span><strong id="weather-temp">—°</strong></div><div><span>Humidity</span><strong id="weather-humidity">—%</strong></div></div>
+<article class="weather-reading-panel"><div class="weather-current"><div><span>Temperature</span><strong id="weather-temp">—°</strong></div><div><span>Humidity</span><strong id="weather-humidity">—%</strong></div></div>
 <div class="weather-secondary"><div><span>Source</span><b id="environment-source">Open-Meteo</b></div><div><span>Last successful fetch</span><b id="weather-time">Not fetched</b></div></div>
 <button class="button button-soft" id="fetch-weather"><i data-lucide="cloud-download"></i> Fetch Weather</button>
-<p class="fine-print">Weather data reflects the selected location, not the exact conditions around the plant.</p>
 </article>
-<article class="panel weather-explainer"><span class="section-index">Data source</span><h3>External conditions</h3><p>Temperature and relative humidity come from the configured Open-Meteo location. They are not measured by a physical DHT sensor in this project.</p><p id="environment-trend-message">No historical weather series is available yet.</p></article>
 </div>
 </section>
 <section class="monitor-section" id="sensor-data">
-<div class="section-heading-row"><div><span class="section-index">Sensor data</span><h2>Sensor data / CSV viewer</h2></div><button class="text-link" id="export-csv">Download CSV <i data-lucide="download"></i></button></div>
-<details class="panel csv-panel"><summary><span>Recorded readings</span><small id="csv-record-count">Expand to view records</small></summary><div class="table-scroll"><table><thead><tr><th>Date &amp; time</th><th>Sensor type</th><th>Reading value</th></tr></thead><tbody id="readings-table"><tr><td class="empty-cell" colspan="3">No readings available.</td></tr></tbody></table></div></details>
+<div class="section-heading-row"><div><span class="section-index">Sensor data</span><h2>Sensor data</h2><small id="monitor-csv-active">No profile CSV selected</small></div><div class="monitor-controls"><label class="field compact-field"><span>Profile CSV</span><select id="monitor-csv-select"><option value="">No linked CSV</option></select></label><div class="monitor-csv-actions"><button class="text-link" id="toggle-csv-view" type="button">CSV data</button><button class="text-link" id="monitor-csv-download" type="button">Download <i data-lucide="download"></i></button></div></div></div>
+<details class="panel csv-panel" id="csv-data-panel"><summary><span>CSV data</span><small id="csv-record-count">Expand to view records</small></summary><div class="table-scroll"><table><thead><tr><th>Date &amp; time</th><th>Sensor type</th><th>Reading value</th></tr></thead><tbody id="readings-table"><tr><td class="empty-cell" colspan="3">No readings available.</td></tr></tbody></table></div></details>
 </section>
 <article class="panel incident-panel monitoring-replay"><div class="panel-heading"><div><span class="section-index">Recorded timeline</span><h3>Sensor and event replay</h3><p>Recorded readings, care events and rule-based anomaly flags. Missing events are not reconstructed.</p></div></div><div class="incident-chart-wrap"><canvas id="incident-chart"></canvas><div class="chart-empty" id="incident-empty"><b>No replay data yet</b><p>Real sensor readings will appear once the logger is running.</p></div></div><div class="replay-controls"><label class="field"><span>Replay position</span><input disabled="" id="replay-position" max="0" min="0" type="range" value="0"/></label><div class="replay-readout"><b id="replay-time">Waiting for data</b><span id="replay-values">Moisture — · Light —</span></div></div><div class="incident-events" id="incident-events"><div class="empty-line">No events loaded.</div></div><p class="incident-foot" id="incident-note">Replay uses recorded values only.</p></article>
 </section>
 </div>
-<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+<footer class="app-footer"><span>SAPLOGUARD - Shaishan &amp; Swayam.</span></footer>
 </main>
 </div>
-<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="toast-region" id="toast-region"></div>
 <div class="loading-overlay hidden" id="loading-overlay">
 <div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
 <p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>

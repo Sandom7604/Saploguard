@@ -21,30 +21,31 @@
 <link href="css/saploguard-palette.css" rel="stylesheet"/>
 <link href="css/saploguard-panels.css" rel="stylesheet"/>
 <link href="css/saploguard-organic.css" rel="stylesheet"/>
+<link href="css/saploguard-refresh.css" rel="stylesheet"/>
 </head>
 <body data-page="ai-hub">
 <div class="app-shell">
 <header class="site-header" id="sidebar">
 <div class="brand-row">
-<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<button class="menu-toggle" id="menu-toggle" title="Toggle navigation" type="button"><span></span><span></span><span></span></button>
+<a class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
 <a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
-<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
 </div>
-<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<nav class="nav-list site-nav" id="site-nav">
 <a class="nav-item" href="index.html">Overview</a>
 <a class="nav-item" href="monitoring.html">Monitoring</a>
 <a class="nav-item" href="fire-detection.html">Fire Detection</a>
 <a class="nav-item" href="watering.html">Watering</a>
 <div class="nav-dropdown active-group">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
 <div class="dropdown-menu">
-<a aria-current="page" class="active" href="helper.html">Helper</a>
+<a class="active" href="helper.html">Helper</a>
 <a class="" href="saplocare.html">Saplocare</a>
 </div>
 </div>
 <a class="nav-item" href="plant-profiles.html">Plant Profiles</a>
 <div class="nav-dropdown">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="digital-passport.html">Digital Passport</a>
 <a class="" href="settings.html">Settings</a>
@@ -52,6 +53,7 @@
 </div>
 </nav>
 <div class="header-plant-select">
+<button class="theme-toggle" id="theme-toggle" title="Switch to dark mode" type="button">☾</button>
 <label for="active-plant">Active plant</label>
 <select id="active-plant"><option value="">Select a plant</option></select>
 </div>
@@ -85,18 +87,18 @@
 <div class="suggestion-row"><button class="suggestion" data-question="What conditions does a Money Plant generally prefer?">Ideal growing
                     conditions</button><button class="suggestion" data-question="Why might my plant's leaves be turning yellow?">Yellowing leaves</button><button class="suggestion" data-question="How should I decide when to water my plant?">When to
                     water</button></div>
-</div><p class="fine-print helper-limit-note">Each message is sent with the selected plant and latest available sensor context. This API does not store a multi-turn conversation or accept chat attachments. Use the separate plant identification tool below to submit a photograph.</p>
-<form class="chat-composer" id="assistant-form"><textarea id="assistant-question" placeholder="Ask a question about your plant..." rows="1"></textarea><button aria-label="Send question" class="send-button" type="submit"><i data-lucide="arrow-up"></i></button></form>
+</div><p class="fine-print helper-limit-note">Ask questions or add a plant photo for identification.</p>
+<form class="chat-composer" id="assistant-form"><button class="send-button" id="image-attach" type="button"><i data-lucide="image-plus"></i></button><textarea id="assistant-question" placeholder="Ask a question about your plant..." rows="1"></textarea><button class="send-button" type="submit"><i data-lucide="arrow-up"></i></button><input accept="image/png,image/jpeg,image/webp" id="identify-photo" type="file" hidden/><input accept="image/png,image/jpeg,image/webp" capture="environment" id="identify-camera" type="file" hidden/></form><div class="image-choice hidden" id="image-choice"><button class="button button-soft" id="choose-camera" type="button">Take a photo</button><button class="button button-soft" id="choose-file" type="button">Choose from files</button></div>
 <div class="composer-foot"><span><i data-lucide="shield-check"></i> Evidence-aware · Non-chemical first
                   steps</span><span>Enter to send</span></div>
 </article>
-<article class="panel identify-panel">
+<article class="panel identify-panel hidden">
 <div class="panel-heading">
 <div><span class="section-index">Species recognition</span>
 <h3>Plant identification</h3>
 <p>Find the likely identity of a plant from a clear photo.</p>
 </div><span class="identify-icon"><i data-lucide="scan-search"></i></span>
-</div><label class="upload-zone identify-upload"><input accept="image/png,image/jpeg,image/webp" id="identify-photo" type="file"/><i data-lucide="image-plus"></i><b>Upload a plant
+</div><label class="upload-zone identify-upload"><i data-lucide="image-plus"></i><b>Upload a plant
                   photograph</b><small>JPG · PNG · WEBP · MAX 8 MB</small></label>
 <div class="image-preview" id="identify-preview"></div><button class="button button-primary button-full" disabled="" id="identify-plant">Identify this plant <i data-lucide="arrow-right"></i></button>
 <div class="result-card hidden" id="identify-result">
@@ -140,10 +142,10 @@
 </div><article class="panel summary-panel"><div class="panel-heading"><div><span class="section-index">Plant activity</span><h3>Generate a summary</h3><p>Summarise recent sensor changes and logged care events for the selected plant.</p></div><button class="button button-soft" id="generate-summary" type="button">Generate summary <i data-lucide="file-text"></i></button></div><div class="markdown-result hidden" id="change-summary-result"></div></article>
 </section>
 </div>
-<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+<footer class="app-footer"><span>SAPLOGUARD - Shaishan &amp; Swayam.</span></footer>
 </main>
 </div>
-<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="toast-region" id="toast-region"></div>
 <div class="loading-overlay hidden" id="loading-overlay">
 <div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
 <p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>

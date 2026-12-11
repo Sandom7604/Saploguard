@@ -309,7 +309,7 @@ p { color: var(--muted); }
 .csv-panel summary small { color: var(--muted); }
 .csv-panel[open] summary { border-bottom: 1px solid var(--line); }
 .monitoring-replay { margin-top: 20px; padding: 15px; }
-.monitor-data-cap { margin: -10px 0 13px; color: var(--muted); }
+.monitor-data-cap { margin: 12px 0 13px; color: var(--muted); }
 
 /* General charts, tables and form controls */
 .chart-wrap { background: transparent; }

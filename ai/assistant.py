@@ -175,6 +175,56 @@ def analyze_plant_image(image_bytes, mime_type, task="health", plant_profile=Non
         return f"The image assessment could not be completed: {exc}"
 
 
+def assess_crop_image(image_bytes, mime_type, plant_profile=None, sensor_readings=None,
+                      weather=None, care_history=None):
+    """Return a cautious, structured crop assessment for a saved camera snapshot."""
+    fallback = {
+        "condition": "Assessment unavailable",
+        "severity": "none",
+        "likely_causes": [],
+        "visible_evidence": [],
+        "confidence_note": "The image model could not assess this photo. No buzzer alert was triggered.",
+        "recommended_next_steps": ["Review the saved photo and try again when the AI service is available."],
+        "assessment_status": "unavailable",
+    }
+    try:
+        from google.genai import types
+        prompt = (
+            "Review this crop photograph alongside the supplied plant, sensor, weather, and care context. "
+            "Return only a JSON object with keys condition (short text), severity (exactly none, minor, or major), "
+            "likely_causes (array of possibilities, never diagnoses), visible_evidence (array), confidence_note "
+            "(include image-only limitations), and recommended_next_steps (array of safe steps). "
+            "Use none when no issue is visible or the image is unclear. Use minor for limited leaf damage, mild "
+            "wilting, or early stress. Use major only when severe visible crop damage affects about half or more "
+            "of the crop, clear flame/smoke is visible, or another obvious urgent hazard is present. Never infer "
+            "fire from plant discoloration. Do not recommend chemicals or claim certainty. "
+            f"Plant profile: {plant_profile or {}}\nSensor snapshot: {sensor_readings or {}}\n"
+            f"Outdoor weather context: {weather or {}}\nRecent care events: {care_history or []}"
+        )
+        text = _generate([prompt, types.Part.from_bytes(data=image_bytes, mime_type=mime_type)], json_mode=True)
+        assessment = _parse_json(text)
+        severity = str(assessment.get("severity", "none")).lower().strip()
+        if severity not in {"none", "minor", "major"}:
+            severity = "none"
+        def list_of_strings(key, limit, length):
+            values = assessment.get(key)
+            if not isinstance(values, list):
+                return []
+            return [str(item)[:length] for item in values[:limit]]
+        return {
+            "condition": str(assessment.get("condition") or "No clear issue identified")[:500],
+            "severity": severity,
+            "likely_causes": list_of_strings("likely_causes", 6, 240),
+            "visible_evidence": list_of_strings("visible_evidence", 6, 240),
+            "confidence_note": str(assessment.get("confidence_note") or "Image-only assessment; review before acting.")[:500],
+            "recommended_next_steps": list_of_strings("recommended_next_steps", 6, 300),
+            "assessment_status": "complete",
+        }
+    except Exception as exc:
+        fallback["confidence_note"] = f"Assessment could not be completed ({exc}). No buzzer alert was triggered."
+        return fallback
+
+
 def compare_plant_photos(before_bytes, before_mime, after_bytes, after_mime, plant_profile=None):
     from google.genai import types
     result = ""

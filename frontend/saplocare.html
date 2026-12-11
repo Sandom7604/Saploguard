@@ -21,30 +21,31 @@
 <link href="css/saploguard-palette.css" rel="stylesheet"/>
 <link href="css/saploguard-panels.css" rel="stylesheet"/>
 <link href="css/saploguard-organic.css" rel="stylesheet"/>
+<link href="css/saploguard-refresh.css" rel="stylesheet"/>
 </head>
 <body data-page="phytocare">
 <div class="app-shell">
 <header class="site-header" id="sidebar">
 <div class="brand-row">
-<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<button class="menu-toggle" id="menu-toggle" title="Toggle navigation" type="button"><span></span><span></span><span></span></button>
+<a class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
 <a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
-<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
 </div>
-<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<nav class="nav-list site-nav" id="site-nav">
 <a class="nav-item" href="index.html">Overview</a>
 <a class="nav-item" href="monitoring.html">Monitoring</a>
 <a class="nav-item" href="fire-detection.html">Fire Detection</a>
 <a class="nav-item" href="watering.html">Watering</a>
 <div class="nav-dropdown active-group">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="helper.html">Helper</a>
-<a aria-current="page" class="active" href="saplocare.html">Saplocare</a>
+<a class="active" href="saplocare.html">Saplocare</a>
 </div>
 </div>
 <a class="nav-item" href="plant-profiles.html">Plant Profiles</a>
 <div class="nav-dropdown">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="digital-passport.html">Digital Passport</a>
 <a class="" href="settings.html">Settings</a>
@@ -52,6 +53,7 @@
 </div>
 </nav>
 <div class="header-plant-select">
+<button class="theme-toggle" id="theme-toggle" title="Switch to dark mode" type="button">☾</button>
 <label for="active-plant">Active plant</label>
 <select id="active-plant"><option value="">Select a plant</option></select>
 </div>
@@ -60,19 +62,21 @@
 <div class="page-wrap">
 <section class="page active" id="page-phytocare">
 <div class="doctor-hero">
-<div>
-<div class="eyebrow light-eyebrow"><span class="eyebrow-line"></span> AI PLANT HEALTH INTELLIGENCE</div>
-<h1>Saplocare</h1>
-<p>Your plant's AI care companion. Observe symptoms, explore possible causes and plan safer next steps.
-              </p>
+<div class="doctor-hero-copy">
+<div class="eyebrow light-eyebrow"><span class="eyebrow-line"></span> PLANT HEALTH WORKSPACE</div>
+<h1>Saplocare.<br/><em>Clear next steps.</em></h1>
+<p>Review visible symptoms, compare progress and build a care plan with your plant profile and sensor readings in view.</p>
+<div class="doctor-hero-points"><span><i data-lucide="scan-eye"></i> Photo review</span><span><i data-lucide="activity"></i> Sensor context</span><span><i data-lucide="clipboard-list"></i> Care history</span></div>
 </div>
-<div class="doctor-emblem">
-<div class="emblem-orbit orbit-one"></div>
-<div class="emblem-orbit orbit-two"></div><span><i data-lucide="scan-heart"></i></span><small>AI /
-                CARE</small>
+<aside class="doctor-hero-status">
+<div class="doctor-status-top"><span>ACTIVE PLANT</span><span class="subtle-tag" id="saplocare-monitor-status">WAITING FOR PHOTO</span></div>
+<h2 id="saplocare-plant">Selected plant: —</h2>
+<div class="doctor-status-row"><span>Last photo review</span><b id="saplocare-last-analysis">Not available</b></div>
+<p id="saplocare-next-analysis">Upload a plant photograph to begin the monitoring cycle.</p>
+<p class="doctor-status-note">Your assessment and review time are saved with this profile. The uploaded photo itself is not retained.</p>
+</aside>
 </div>
-</div>
-<div class="panel saplocare-cycle"><div><span class="section-index">Plant monitoring</span><h2 id="saplocare-plant">Selected plant: —</h2><p>Last successful analysis: <b id="saplocare-last-analysis">Not available</b></p><p id="saplocare-next-analysis">Upload a plant photograph to begin the monitoring cycle.</p><p class="fine-print">Photos are analysed when uploaded. The backend stores the assessment text and time, not the original image; automatic photo capture is not connected.</p></div><span class="subtle-tag" id="saplocare-monitor-status">WAITING FOR PHOTO</span></div><div class="doctor-tabs"><button class="doctor-tab active" data-doctor-tab="scan">01  Photo analysis</button><button class="doctor-tab" data-doctor-tab="compare">02  Compare photos</button><button class="doctor-tab" data-doctor-tab="rescue">03  Care plan</button><button class="doctor-tab" data-doctor-tab="history">04  History</button></div>
+<div class="doctor-tabs"><button class="doctor-tab active" data-doctor-tab="scan"><span>01</span> Photo analysis</button><button class="doctor-tab" data-doctor-tab="compare"><span>02</span> Compare photos</button><button class="doctor-tab" data-doctor-tab="rescue"><span>03</span> Care plan</button><button class="doctor-tab" data-doctor-tab="history"><span>04</span> History</button></div>
 <div class="doctor-content" id="doctor-scan">
 <div class="doctor-copy"><span class="section-index">Visual assessment</span>
 <h2>Let's take a closer look.</h2>
@@ -133,10 +137,10 @@
 </div>
 </section>
 </div>
-<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+<footer class="app-footer"><span>SAPLOGUARD - Shaishan &amp; Swayam.</span></footer>
 </main>
 </div>
-<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="toast-region" id="toast-region"></div>
 <div class="loading-overlay hidden" id="loading-overlay">
 <div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
 <p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>

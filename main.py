@@ -16,6 +16,7 @@ from backend.database import (
     claim_hardware_commands,
     finish_hardware_command,
     update_hardware_state,
+    save_watering_event,
 )
 from backend.serial_handler import (
     connect_arduino,
@@ -122,16 +123,34 @@ def process_hardware_message(message):
         )
 
     elif kind == "pump":
+        pump_status = message.get("status", "UNKNOWN")
         update_hardware_state(
             arduino_connected=True,
-            pump_status=message.get("status", "UNKNOWN"),
+            pump_status=pump_status,
             last_seen=now
         )
+        if pump_status in {
+            "ON", "AUTO_ON", "FIRE_AUTO_ON", "OFF", "STOP_COMMAND_RECEIVED",
+            "MAX_RUNTIME_REACHED", "FIRE_CLEARED", "NOT_CONNECTED",
+            "DISABLED_IN_COLLECTION_MODE", "BUSY", "COOLDOWN", "INVALID_DURATION",
+        }:
+            save_watering_event(
+                pump_status,
+                message.get("duration_ms", 0),
+                safeguard_result=pump_status if pump_status not in {"ON", "AUTO_ON", "FIRE_AUTO_ON", "OFF"} else "",
+            )
 
     elif kind == "auto":
         update_hardware_state(
             arduino_connected=True,
             auto_enabled=message.get("enabled") is True,
+            last_seen=now
+        )
+
+    elif kind == "buzzer":
+        update_hardware_state(
+            arduino_connected=True,
+            buzzer_status=message.get("status", "UNKNOWN"),
             last_seen=now
         )
 

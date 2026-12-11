@@ -18,7 +18,7 @@ def initialize_database():
         connection.execute("""CREATE TABLE IF NOT EXISTS sensor_readings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-            moisture INTEGER, light INTEGER, ir INTEGER
+            moisture INTEGER, light INTEGER, ir INTEGER, plant_id INTEGER
         )""")
         connection.execute("""CREATE TABLE IF NOT EXISTS plant_profiles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -29,6 +29,11 @@ def initialize_database():
             light_min REAL, light_max REAL,
             temperature_min REAL, temperature_max REAL,
             humidity_min REAL, humidity_max REAL,
+            watering_threshold_percent REAL DEFAULT 30,
+            watering_temp_min REAL, watering_temp_max REAL,
+            watering_threshold_cold REAL, watering_threshold_hot REAL,
+            watering_modifier_max REAL DEFAULT 1.25,
+            selected_csv TEXT DEFAULT '',
             notes TEXT DEFAULT '',
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -49,32 +54,88 @@ def initialize_database():
             timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY(plant_id) REFERENCES plant_profiles(id)
         )""")
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(plant_profiles)")}
+        for name, definition in {
+            "watering_threshold_percent": "REAL DEFAULT 30", "watering_temp_min": "REAL",
+            "watering_temp_max": "REAL", "watering_threshold_cold": "REAL",
+            "watering_threshold_hot": "REAL", "watering_modifier_max": "REAL DEFAULT 1.25",
+            "selected_csv": "TEXT DEFAULT ''",
+        }.items():
+            if name not in columns:
+                connection.execute(f"ALTER TABLE plant_profiles ADD COLUMN {name} {definition}")
+        reading_columns={row[1] for row in connection.execute("PRAGMA table_info(sensor_readings)")}
+        if "plant_id" not in reading_columns:
+            connection.execute("ALTER TABLE sensor_readings ADD COLUMN plant_id INTEGER")
+        connection.execute("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT)")
+        connection.execute("""CREATE TABLE IF NOT EXISTS ml_watering_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, plant_id INTEGER, timestamp TEXT DEFAULT CURRENT_TIMESTAMP, reading_timestamp TEXT,
+            depletion_rate REAL, hours_to_threshold REAL, temperature REAL, humidity REAL,
+            suggested_threshold REAL, applied_threshold REAL, water_factor REAL, decision TEXT,
+            FOREIGN KEY(plant_id) REFERENCES plant_profiles(id))""")
+        ml_columns={row[1] for row in connection.execute("PRAGMA table_info(ml_watering_logs)")}
+        if "reading_timestamp" not in ml_columns:
+            connection.execute("ALTER TABLE ml_watering_logs ADD COLUMN reading_timestamp TEXT")
+        connection.execute("""CREATE TABLE IF NOT EXISTS crop_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, plant_id INTEGER NOT NULL,
+            timestamp TEXT DEFAULT CURRENT_TIMESTAMP, image_path TEXT NOT NULL,
+            sensor_snapshot TEXT NOT NULL, weather_snapshot TEXT NOT NULL,
+            assessment TEXT NOT NULL, severity TEXT NOT NULL DEFAULT 'none',
+            alert_action TEXT NOT NULL DEFAULT 'none',
+            FOREIGN KEY(plant_id) REFERENCES plant_profiles(id))""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS crop_alerts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, snapshot_id INTEGER NOT NULL,
+            plant_id INTEGER NOT NULL, timestamp TEXT DEFAULT CURRENT_TIMESTAMP,
+            severity TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active',
+            summary TEXT NOT NULL, action TEXT NOT NULL DEFAULT 'dashboard_flag',
+            hardware_command_id INTEGER, acknowledged_at TEXT,
+            FOREIGN KEY(snapshot_id) REFERENCES crop_snapshots(id),
+            FOREIGN KEY(plant_id) REFERENCES plant_profiles(id))""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS watering_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, plant_id INTEGER, timestamp TEXT DEFAULT CURRENT_TIMESTAMP,
+            status TEXT NOT NULL, duration_ms INTEGER DEFAULT 0, event_source TEXT NOT NULL,
+            safeguard_result TEXT DEFAULT '', FOREIGN KEY(plant_id) REFERENCES plant_profiles(id))""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS anomaly_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, plant_id INTEGER, timestamp TEXT NOT NULL,
+            sensor TEXT NOT NULL, kind TEXT NOT NULL, message TEXT NOT NULL,
+            UNIQUE(timestamp,sensor,kind))""")
 
 
-def save_reading(moisture=None, light=None, ir=None, timestamp=None):
+def get_active_plant_id():
+    with get_connection() as connection:
+        row=connection.execute("SELECT value FROM app_state WHERE key='active_plant_id'").fetchone()
+    try: return int(row[0]) if row and row[0] else None
+    except (TypeError,ValueError): return None
+
+
+def set_active_plant_id(plant_id):
+    with get_connection() as connection:
+        connection.execute("INSERT INTO app_state (key,value) VALUES ('active_plant_id',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(plant_id) if plant_id else '',))
+
+
+def save_reading(moisture=None, light=None, ir=None, timestamp=None, plant_id=None):
     timestamp = timestamp or datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(timespec="seconds")
     with get_connection() as connection:
         connection.execute(
-            "INSERT INTO sensor_readings (timestamp, moisture, light, ir) VALUES (?, ?, ?, ?)",
-            (timestamp, moisture, light, ir),
+            "INSERT INTO sensor_readings (timestamp, moisture, light, ir, plant_id) VALUES (?, ?, ?, ?, ?)",
+            (timestamp, moisture, light, ir, plant_id if plant_id is not None else get_active_plant_id()),
         )
 
 
-def get_latest_readings(limit=50):
+def get_latest_readings(limit=50, plant_id=None):
     with get_connection() as connection:
-        rows = connection.execute(
-            "SELECT * FROM sensor_readings ORDER BY datetime(timestamp) DESC, id DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+        if plant_id is None:
+            rows = connection.execute("SELECT * FROM sensor_readings ORDER BY datetime(timestamp) DESC, id DESC LIMIT ?", (limit,)).fetchall()
+        else:
+            rows = connection.execute("SELECT * FROM sensor_readings WHERE plant_id=? ORDER BY datetime(timestamp) DESC, id DESC LIMIT ?", (plant_id,limit)).fetchall()
     return [tuple(row) for row in rows]
 
 
-def get_all_readings(limit=100000):
+def get_all_readings(limit=100000, plant_id=None):
     with get_connection() as connection:
-        rows = connection.execute(
-            "SELECT * FROM sensor_readings ORDER BY datetime(timestamp) ASC, id ASC LIMIT ?",
-            (limit,),
-        ).fetchall()
+        if plant_id is None:
+            rows = connection.execute("SELECT * FROM sensor_readings ORDER BY datetime(timestamp) ASC, id ASC LIMIT ?", (limit,)).fetchall()
+        else:
+            rows = connection.execute("SELECT * FROM sensor_readings WHERE plant_id=? ORDER BY datetime(timestamp) ASC, id ASC LIMIT ?", (plant_id,limit)).fetchall()
     return [dict(row) for row in rows]
 
 
@@ -83,6 +144,8 @@ def save_plant_profile(profile):
         "name", "species", "location", "moisture_min", "moisture_max",
         "light_min", "light_max", "temperature_min", "temperature_max",
         "humidity_min", "humidity_max", "notes",
+        "watering_threshold_percent", "watering_temp_min", "watering_temp_max",
+        "watering_threshold_cold", "watering_threshold_hot", "watering_modifier_max",
     )
     values = [profile.get(field) for field in fields]
     with get_connection() as connection:
@@ -97,6 +160,8 @@ def update_plant_profile(plant_id, profile):
         "name", "species", "location", "moisture_min", "moisture_max",
         "light_min", "light_max", "temperature_min", "temperature_max",
         "humidity_min", "humidity_max", "notes",
+        "watering_threshold_percent", "watering_temp_min", "watering_temp_max",
+        "watering_threshold_cold", "watering_threshold_hot", "watering_modifier_max",
     )
     with get_connection() as connection:
         connection.execute(
@@ -146,6 +211,139 @@ def save_ai_assessment(plant_id, assessment_type, result):
         )
 
 
+def save_crop_snapshot(plant_id, image_path, sensor_snapshot, weather_snapshot, assessment, severity, alert_action):
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """INSERT INTO crop_snapshots
+            (plant_id,image_path,sensor_snapshot,weather_snapshot,assessment,severity,alert_action)
+            VALUES (?,?,?,?,?,?,?)""",
+            (plant_id,image_path,sensor_snapshot,weather_snapshot,assessment,severity,alert_action),
+        )
+        return cursor.lastrowid
+
+
+def save_crop_alert(snapshot_id, plant_id, severity, summary, action, hardware_command_id=None):
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """INSERT INTO crop_alerts
+            (snapshot_id,plant_id,severity,summary,action,hardware_command_id)
+            VALUES (?,?,?,?,?,?)""",
+            (snapshot_id,plant_id,severity,summary,action,hardware_command_id),
+        )
+        return cursor.lastrowid
+
+
+def get_crop_snapshots(plant_id, limit=50):
+    with get_connection() as connection:
+        rows = connection.execute(
+            "SELECT * FROM crop_snapshots WHERE plant_id=? ORDER BY datetime(timestamp) DESC,id DESC LIMIT ?",
+            (plant_id,limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def get_crop_alert(alert_id):
+    with get_connection() as connection:
+        row = connection.execute("SELECT * FROM crop_alerts WHERE id=?",(alert_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def get_crop_alerts(plant_id=None, limit=50, active_only=False):
+    query="SELECT * FROM crop_alerts WHERE 1=1"
+    params=[]
+    if plant_id is not None:
+        query += " AND plant_id=?"
+        params.append(plant_id)
+    if active_only:
+        query += " AND status='active'"
+    query += " ORDER BY datetime(timestamp) DESC,id DESC LIMIT ?"
+    params.append(limit)
+    with get_connection() as connection:
+        rows=connection.execute(query,params).fetchall()
+    return [dict(row) for row in rows]
+
+
+def acknowledge_crop_alert(alert_id):
+    with get_connection() as connection:
+        connection.execute(
+            "UPDATE crop_alerts SET status='acknowledged',acknowledged_at=CURRENT_TIMESTAMP WHERE id=? AND status='active'",
+            (alert_id,),
+        )
+        row=connection.execute("SELECT * FROM crop_alerts WHERE id=?",(alert_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def save_watering_event(status, duration_ms=0, safeguard_result=""):
+    status = str(status or "UNKNOWN")
+    duration_ms = max(0, min(int(duration_ms or 0), 3000))
+    if status in {"ON", "AUTO_ON", "FIRE_AUTO_ON"}:
+        source = {"ON":"manual", "AUTO_ON":"automatic", "FIRE_AUTO_ON":"fire response"}[status]
+    else:
+        source = "pump stop / safeguard"
+    plant_id = get_active_plant_id()
+    with get_connection() as connection:
+        connection.execute(
+            "INSERT INTO watering_events (plant_id,status,duration_ms,event_source,safeguard_result) VALUES (?,?,?,?,?)",
+            (plant_id,status,duration_ms,source,str(safeguard_result)[:300]),
+        )
+    if status in {"ON", "AUTO_ON"}:
+        label = "Manual watering pulse" if status == "ON" else "Automatic watering pulse"
+        log_care_event(plant_id,label,f"Requested {duration_ms} ms; Arduino status: {status}.")
+
+
+def get_watering_events(plant_id=None, limit=200):
+    query="SELECT * FROM watering_events WHERE 1=1"
+    params=[]
+    if plant_id is not None:
+        query += " AND plant_id=?"
+        params.append(plant_id)
+    query += " ORDER BY datetime(timestamp) DESC,id DESC LIMIT ?"
+    params.append(limit)
+    with get_connection() as connection:
+        rows=connection.execute(query,params).fetchall()
+    return [dict(row) for row in rows]
+
+
+def save_anomaly_events(anomalies, plant_id=None):
+    saved=0
+    with get_connection() as connection:
+        for item in anomalies:
+            timestamp=str(item.get("timestamp") or datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(timespec="seconds"))
+            cursor=connection.execute(
+                "INSERT OR IGNORE INTO anomaly_events (plant_id,timestamp,sensor,kind,message) VALUES (?,?,?,?,?)",
+                (plant_id,timestamp,str(item.get("sensor") or "unknown"),str(item.get("kind") or "flag"),str(item.get("message") or "Anomaly detected")),
+            )
+            saved += cursor.rowcount
+    return saved
+
+
+def get_anomaly_events(plant_id=None, limit=200):
+    query="SELECT * FROM anomaly_events WHERE 1=1"
+    params=[]
+    if plant_id is not None:
+        query += " AND plant_id=?"
+        params.append(plant_id)
+    query += " ORDER BY datetime(timestamp) DESC,id DESC LIMIT ?"
+    params.append(limit)
+    with get_connection() as connection:
+        rows=connection.execute(query,params).fetchall()
+    return [dict(row) for row in rows]
+
+
+def get_architecture_metrics(plant_id=None):
+    with get_connection() as connection:
+        if plant_id is None:
+            snapshots=connection.execute("SELECT COUNT(*) FROM crop_snapshots WHERE datetime(timestamp)>=datetime('now','-30 days')").fetchone()[0]
+            today=connection.execute("SELECT COUNT(*) FROM crop_snapshots WHERE datetime(timestamp)>=datetime('now','-1 day')").fetchone()[0]
+            watering=connection.execute("SELECT COALESCE(SUM(duration_ms),0) FROM watering_events WHERE status IN ('MAX_RUNTIME_REACHED','FIRE_CLEARED','STOP_COMMAND_RECEIVED') AND datetime(timestamp)>=datetime('now','-30 days')").fetchone()[0]
+        else:
+            snapshots=connection.execute("SELECT COUNT(*) FROM crop_snapshots WHERE plant_id=? AND datetime(timestamp)>=datetime('now','-30 days')",(plant_id,)).fetchone()[0]
+            today=connection.execute("SELECT COUNT(*) FROM crop_snapshots WHERE plant_id=? AND datetime(timestamp)>=datetime('now','-1 day')",(plant_id,)).fetchone()[0]
+            watering=connection.execute("SELECT COALESCE(SUM(duration_ms),0) FROM watering_events WHERE plant_id=? AND status IN ('MAX_RUNTIME_REACHED','FIRE_CLEARED','STOP_COMMAND_RECEIVED') AND datetime(timestamp)>=datetime('now','-30 days')",(plant_id,)).fetchone()[0]
+    return {"snapshots_last_30_days":int(snapshots),"snapshots_last_day":int(today),
+            "recorded_pump_runtime_ms_last_30_days":int(watering),"planned_snapshots_per_day":4}
+
+
 def get_ai_assessments(plant_id=None, assessment_type=None, limit=50):
     query = "SELECT * FROM ai_assessments WHERE 1=1"
     params = []
@@ -183,6 +381,7 @@ def initialize_hardware_tables():
             pump_status TEXT DEFAULT 'UNKNOWN',
             auto_enabled INTEGER NOT NULL DEFAULT 0,
             moisture_raw INTEGER,
+            buzzer_status TEXT DEFAULT 'UNKNOWN',
             last_seen TEXT,
             updated_at TEXT
         )""")
@@ -195,6 +394,8 @@ def initialize_hardware_tables():
             updated_at TEXT DEFAULT CURRENT_TIMESTAMP
         )""")
         columns = {row["name"] for row in connection.execute("PRAGMA table_info(hardware_state)").fetchall()}
+        if "buzzer_status" not in columns:
+            connection.execute("ALTER TABLE hardware_state ADD COLUMN buzzer_status TEXT DEFAULT 'UNKNOWN'")
         connection.execute("INSERT OR IGNORE INTO hardware_state (id) VALUES (1)")
 
 
@@ -203,6 +404,7 @@ def update_hardware_state(**fields):
         "arduino_connected", "pump_connected", "mode", "pump_status",
         "auto_enabled",
         "moisture_raw", "last_seen",
+        "buzzer_status",
     }
     updates = {key: value for key, value in fields.items() if key in allowed}
     if not updates:
@@ -242,7 +444,7 @@ def get_hardware_state():
 
 
 def enqueue_hardware_command(command):
-    allowed_exact = {"MODE:COLLECTION", "MODE:CARE", "STOP", "AUTO:OFF"}
+    allowed_exact = {"MODE:COLLECTION", "MODE:CARE", "STOP", "AUTO:OFF", "BUZZER:MAJOR", "BUZZER:SILENCE"}
     valid = command in allowed_exact
     if command.startswith("PUMP:"):
         try:

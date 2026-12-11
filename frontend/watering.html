@@ -21,22 +21,23 @@
 <link href="css/saploguard-palette.css" rel="stylesheet"/>
 <link href="css/saploguard-panels.css" rel="stylesheet"/>
 <link href="css/saploguard-organic.css" rel="stylesheet"/>
+<link href="css/saploguard-refresh.css" rel="stylesheet"/>
 </head>
 <body data-page="watering">
 <div class="app-shell">
 <header class="site-header" id="sidebar">
 <div class="brand-row">
-<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<button class="menu-toggle" id="menu-toggle" title="Toggle navigation" type="button"><span></span><span></span><span></span></button>
+<a class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
 <a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
-<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
 </div>
-<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<nav class="nav-list site-nav" id="site-nav">
 <a class="nav-item" href="index.html">Overview</a>
 <a class="nav-item" href="monitoring.html">Monitoring</a>
 <a class="nav-item" href="fire-detection.html">Fire Detection</a>
-<a aria-current="page" class="nav-item active" href="watering.html">Watering</a>
+<a class="nav-item active" href="watering.html">Watering</a>
 <div class="nav-dropdown">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="helper.html">Helper</a>
 <a class="" href="saplocare.html">Saplocare</a>
@@ -44,7 +45,7 @@
 </div>
 <a class="nav-item" href="plant-profiles.html">Plant Profiles</a>
 <div class="nav-dropdown">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="digital-passport.html">Digital Passport</a>
 <a class="" href="settings.html">Settings</a>
@@ -52,6 +53,7 @@
 </div>
 </nav>
 <div class="header-plant-select">
+<button class="theme-toggle" id="theme-toggle" title="Switch to dark mode" type="button">☾</button>
 <label for="active-plant">Active plant</label>
 <select id="active-plant"><option value="">Select a plant</option></select>
 </div>
@@ -99,34 +101,20 @@
 </div>
 </article>
 </div>
-<article class="panel auto-panel">
-<div class="panel-heading">
-<div><span class="section-index">Automation / optional</span>
-<h3>Automatic watering</h3>
-<p>Requires real calibration for this exact probe and pot.</p>
-</div><span class="subtle-tag">Off by default</span>
-</div>
-<div class="auto-content">
-<div class="auto-warning"><i data-lucide="alert-triangle"></i>
-<div><b>Calibration is essential</b>
-<p>Higher ADC generally indicates drier soil in this setup. Do not remove the probe to simulate dry
-                    soil. Keep it fixed in the pot.</p>
-</div>
-</div>
-<div class="auto-controls"><label class="field"><span>Dry-soil threshold · ADC</span><input id="auto-threshold" max="989" min="1" placeholder="e.g. 320" type="number"/></label><label class="confirm-check"><input id="auto-confirm" type="checkbox"/><span>I calibrated this threshold using
-                    real soil readings and the probe is fixed in the soil.</span></label>
-<div class="auto-buttons"><button class="button button-primary" disabled="" id="auto-enable">Enable auto
-                    watering</button><button class="button button-soft" disabled="" id="auto-disable">Disable
-                    automation</button></div>
-</div>
-</div>
-<div class="safety-note"><i data-lucide="shield-check"></i>
-<p>Arduino firmware safeguards remain authoritative: Plant Care Mode, configured pump, short pulses,
-                runtime cap, cooldown and hysteresis. A software connection flag does not prove physical wiring.
-                Supervise all pump testing; use low-voltage hardware only and keep electronics away from water.</p>
-</div>
+<section class="watering-automation-section">
+<article class="panel adaptive-watering-panel">
+<div class="panel-heading"><div><h2 id="watering-insights-title">Watering automation</h2><p id="watering-ml-status">Select a plant profile and collect calibrated readings to start learning.</p></div><span class="subtle-tag">Off by default</span></div>
+<p class="watering-calibration-note">Higher ADC generally means drier soil. Keep the probe fixed in the pot; don’t remove it to simulate dry soil.</p>
+<div class="auto-controls"><label class="field"><span>Dry-soil threshold · ADC</span><input id="auto-threshold" max="989" min="1" placeholder="e.g. 320" type="number"/></label><label class="confirm-check"><input id="auto-confirm" type="checkbox"/><span>I calibrated this threshold for this probe and pot.</span></label><div class="auto-buttons"><button class="button button-primary" disabled id="auto-enable">Enable auto watering</button><button class="button button-soft" disabled id="auto-disable">Disable automation</button></div></div>
+<div class="adaptive-watering-grid"><div class="adaptive-stat adaptive-stat-primary"><span>Moisture depletion rate</span><b id="watering-ml-rate">Learning · need more readings</b></div><div class="adaptive-stat"><span>Estimated time to threshold</span><b id="watering-ml-hours">—</b></div><div class="adaptive-stat"><span>Suggested threshold</span><b id="watering-ml-threshold">—</b></div><div class="adaptive-stat"><span>Watering modifier</span><b id="watering-ml-factor">—</b></div><div class="adaptive-stat"><span>Configured temperature range</span><b id="watering-ml-temperature">—</b></div><div class="adaptive-stat"><span>Cool / warm moisture targets</span><b id="watering-ml-targets">—</b></div></div>
+<div class="adaptive-actions"><button class="button button-primary" id="apply-moisture-suggestion-watering" type="button">Apply suggested threshold</button></div>
+<details class="manual-threshold-box"><summary>Set a manual threshold</summary><div class="manual-threshold-controls"><label class="field"><span>Moisture threshold · %</span><input id="watering-manual-threshold" type="number" min="5" max="90" step="1" placeholder="5–90"/></label><button class="button button-soft" id="save-manual-watering-threshold" type="button">Save manual threshold</button></div></details>
+<p class="fine-print">The Arduino keeps its Plant Care Mode, pulse, runtime, cooldown and hysteresis safeguards. This setting does not start the pump. Use low-voltage hardware and supervise pump tests.</p>
+<a class="text-link" href="plant-profiles.html">Edit temperature range and watering targets →</a>
 </article>
-<article class="panel watering-ai-note"><div><span class="section-index">AI-assisted watering</span><h3>Suggestions stay advisory</h3><p>The current backend does not expose a scheduled six-hour watering-recommendation endpoint. Ask Helper for plant-care guidance using the latest available readings; review it before using any pump control.</p><a class="text-link" href="helper.html">Ask Helper →</a></div></article><article class="panel table-panel">
+</section>
+</section>
+<article class="panel table-panel">
 <div class="panel-heading">
 <div><span class="section-index">Command queue</span>
 <h3>Recent hardware actions</h3>
@@ -153,10 +141,10 @@
 </article>
 </section>
 </div>
-<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+<footer class="app-footer"><span>SAPLOGUARD - Shaishan &amp; Swayam.</span></footer>
 </main>
 </div>
-<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="toast-region" id="toast-region"></div>
 <div class="loading-overlay hidden" id="loading-overlay">
 <div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
 <p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>

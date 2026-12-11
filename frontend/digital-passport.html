@@ -21,22 +21,23 @@
 <link href="css/saploguard-palette.css" rel="stylesheet"/>
 <link href="css/saploguard-panels.css" rel="stylesheet"/>
 <link href="css/saploguard-organic.css" rel="stylesheet"/>
+<link href="css/saploguard-refresh.css" rel="stylesheet"/>
 </head>
 <body data-page="passport">
 <div class="app-shell">
 <header class="site-header" id="sidebar">
 <div class="brand-row">
-<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<button class="menu-toggle" id="menu-toggle" title="Toggle navigation" type="button"><span></span><span></span><span></span></button>
+<a class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
 <a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
-<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
 </div>
-<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<nav class="nav-list site-nav" id="site-nav">
 <a class="nav-item" href="index.html">Overview</a>
 <a class="nav-item" href="monitoring.html">Monitoring</a>
 <a class="nav-item" href="fire-detection.html">Fire Detection</a>
 <a class="nav-item" href="watering.html">Watering</a>
 <div class="nav-dropdown">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="helper.html">Helper</a>
 <a class="" href="saplocare.html">Saplocare</a>
@@ -44,14 +45,15 @@
 </div>
 <a class="nav-item" href="plant-profiles.html">Plant Profiles</a>
 <div class="nav-dropdown active-group">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
 <div class="dropdown-menu">
-<a aria-current="page" class="active" href="digital-passport.html">Digital Passport</a>
+<a class="active" href="digital-passport.html">Digital Passport</a>
 <a class="" href="settings.html">Settings</a>
 </div>
 </div>
 </nav>
 <div class="header-plant-select">
+<button class="theme-toggle" id="theme-toggle" title="Switch to dark mode" type="button">☾</button>
 <label for="active-plant">Active plant</label>
 <select id="active-plant"><option value="">Select a plant</option></select>
 </div>
@@ -79,6 +81,7 @@
 <div><span>PLANT ID</span><b id="passport-id">—</b></div>
 <div><span>LOCATION</span><b id="passport-location">—</b></div>
 <div><span>LAST READING</span><b id="passport-last-seen">—</b></div>
+<div><span>LINKED CSV</span><b id="passport-csv">No file selected</b></div>
 </div>
 <div class="passport-divider"></div>
 <div class="passport-body">
@@ -103,12 +106,13 @@
 <div class="passport-footer"><span>OBSERVE. UNDERSTAND. PREDICT. PROTECT.</span><span>SAPLOGUARD · PLANT
                 INTELLIGENCE</span></div>
 </div>
+<article class="panel passport-crop-panel"><span class="section-index">Visual crop watch</span><h2>Recent photo assessments</h2><p id="passport-crop-alert">No open crop alerts.</p><div id="passport-crop-history"><p class="empty-line">No saved camera snapshots for this plant.</p></div></article>
 </section>
 </div>
-<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+<footer class="app-footer"><span>SAPLOGUARD - Shaishan &amp; Swayam.</span></footer>
 </main>
 </div>
-<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="toast-region" id="toast-region"></div>
 <div class="loading-overlay hidden" id="loading-overlay">
 <div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
 <p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>

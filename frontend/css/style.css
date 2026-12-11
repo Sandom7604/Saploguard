@@ -1290,7 +1290,7 @@ h1 em {
     display: grid;
     grid-template-columns: 17px 1fr auto;
     align-items: center;
-    gap: 7px;
+    gap: 50px;
     color: #839180;
     font-size: 9px
 }
@@ -4170,7 +4170,7 @@ input, select, textarea { border-radius: 3px !important; }
   .app-footer { flex-direction: column; gap: 6px; }
 }
 
-.helper-context { display:flex; align-items:center; gap:12px; padding:10px 13px; margin:-10px 0 17px; border-left:2px solid #82977b; background:#eff1e9; }
+.helper-context { display:flex; align-items:center; gap:12px; padding:10px 13px; margin:12px 0 17px; border-left:2px solid #82977b; background:#eff1e9; }
 .helper-context .section-index { margin:0; }
 .helper-context b { color:#405642; font-size:12px; font-weight:600; }
 .reading-change.change-up { color:#5d875d; font-weight:650; }
@@ -4178,7 +4178,7 @@ input, select, textarea { border-radius: 3px !important; }
 .watering-ai-note { margin:20px 0; padding:18px 20px; }
 .watering-ai-note h3 { margin:6px 0; font-size:16px; }
 .watering-ai-note p { max-width:740px; color:var(--muted); font-size:11px; line-height:1.6; }
-.profile-capability-note { max-width:800px; margin-top:-16px; margin-bottom:20px; line-height:1.5; }
+.profile-capability-note { max-width:800px; margin-top:12px; margin-bottom:20px; line-height:1.5; }
 
 .fire-auto-status { display:grid; grid-template-columns:1fr auto; align-items:center; gap:8px 18px; margin-top:16px; padding:17px 20px; }
 .fire-auto-status .section-index, .fire-auto-status h3, .fire-auto-status p { grid-column:1; }
@@ -4186,7 +4186,7 @@ input, select, textarea { border-radius: 3px !important; }
 .fire-auto-status p { margin:0; color:var(--muted); font-size:10px; }
 .fire-auto-status b { grid-column:2; grid-row:1 / span 2; color:var(--green); font-size:13px; }
 .fire-auto-status a { grid-column:1; }
-.monitor-data-cap { display:block; margin-top:-15px; margin-bottom:18px; color:#818a7f; font-size:10px; }
+.monitor-data-cap { display:block; margin-top:12px; margin-bottom:18px; color:#818a7f; font-size:10px; }
 @media(max-width:680px){.fire-auto-status{grid-template-columns:1fr}.fire-auto-status b,.fire-auto-status a{grid-column:1;grid-row:auto}}
 
 .doctor-hero { min-height:160px; padding:23px 27px; border:1px solid #d9ddd2; border-radius:3px; background:#e8ede2; color:var(--green-dark); }

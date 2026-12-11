@@ -1,64 +1,291 @@
-/* Browser-side API client. Credentials live in sessionStorage, never in the deployed bundle. */
+/* Browser API helper. Connection details stay in this browser tab. */
 const PGApi = (() => {
-  const URL_KEY = 'pg_api_url';
-  const TOKEN_KEY = 'pg_api_token';
-  const base = () => (sessionStorage.getItem(URL_KEY) || window.SAPLOGUARD_CONFIG?.API_BASE_URL || '').replace(/\/$/, '');
-  const token = () => sessionStorage.getItem(TOKEN_KEY) || '';
-  const connected = () => Boolean(base());
-  const authorized = () => Boolean(base() && token());
+  const URL_KEY = "pg_api_url";
+  const TOKEN_KEY = "pg_api_token";
 
-  async function request(path, options = {}, requiresAuth = false) {
-    if (!connected()) throw new Error('Connect your local SAPLOGUARD backend in Settings first.');
-    if (requiresAuth && !token()) throw new Error('This action needs the operator access token. Add it in Settings.');
+  function baseUrl() {
+    const savedUrl = sessionStorage.getItem(URL_KEY);
+    const configuredUrl = window.SAPLOGUARD_CONFIG?.API_BASE_URL || "";
+    return (savedUrl || configuredUrl).replace(/\/$/, "");
+  }
+
+  function accessToken() {
+    return sessionStorage.getItem(TOKEN_KEY) || "";
+  }
+
+  function isConnected() {
+    return Boolean(baseUrl());
+  }
+
+  function hasOperatorAccess() {
+    return Boolean(baseUrl() && accessToken());
+  }
+
+  async function send(path, options = {}, needsToken = false, wantsFile = false) {
+    if (!isConnected()) {
+      throw new Error("Connect your local SAPLOGUARD backend in Settings first.");
+    }
+    if (needsToken && !accessToken()) {
+      throw new Error("Add the operator access token in Settings to do that.");
+    }
+
     const headers = new Headers(options.headers || {});
-    headers.set('bypass-tunnel-reminder', 'true');
-    if (token()) headers.set('Authorization', `Bearer ${token()}`);
-    if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+    headers.set("bypass-tunnel-reminder", "true");
+    if (accessToken()) {
+      headers.set("Authorization", `Bearer ${accessToken()}`);
+    }
+    if (options.body && !(options.body instanceof FormData)) {
+      headers.set("Content-Type", "application/json");
+    }
+
     let response;
     try {
-      response = await fetch(`${base()}${path}`, { ...options, headers, mode: 'cors', cache: 'no-store' });
+      response = await fetch(`${baseUrl()}${path}`, {
+        ...options,
+        headers,
+        mode: "cors",
+        cache: "no-store",
+      });
     } catch (error) {
-      throw new Error(`Could not reach the local backend. Check the tunnel, URL and CORS settings. (${error.message})`);
+      throw new Error(`Could not reach the local backend. Check the URL and connection. (${error.message})`);
     }
-    let data = {};
-    try { data = await response.json(); } catch (_) { /* handled below */ }
-    if (!response.ok) throw new Error(data.detail || data.message || `Backend returned HTTP ${response.status}.`);
-    return data;
+
+    if (!response.ok) {
+      let problem = {};
+      try {
+        problem = await response.json();
+      } catch (_) {
+        // Some errors do not include JSON details.
+      }
+      throw new Error(problem.detail || problem.message || `Backend returned HTTP ${response.status}.`);
+    }
+
+    if (wantsFile) {
+      return response;
+    }
+    return response.json();
   }
-  function upload(path, fields, requiresAuth = false) {
+
+  function postJson(path, data, needsToken = false) {
+    return send(path, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }, needsToken);
+  }
+
+  function upload(path, files) {
     const body = new FormData();
-    Object.entries(fields).forEach(([key, value]) => body.append(key, value));
-    return request(path, { method: 'POST', body }, requiresAuth);
+    Object.entries(files).forEach(([name, file]) => body.append(name, file));
+    return send(path, { method: "POST", body }, true);
   }
-  function setConnection(url, accessToken) {
-    sessionStorage.setItem(URL_KEY, url.trim().replace(/\/$/, ''));
-    if (accessToken.trim()) sessionStorage.setItem(TOKEN_KEY, accessToken.trim()); else sessionStorage.removeItem(TOKEN_KEY);
+
+  function saveConnection(url, token) {
+    sessionStorage.setItem(URL_KEY, url.trim().replace(/\/$/, ""));
+    if (token.trim()) {
+      sessionStorage.setItem(TOKEN_KEY, token.trim());
+    } else {
+      sessionStorage.removeItem(TOKEN_KEY);
+    }
   }
-  function clearConnection() { sessionStorage.removeItem(URL_KEY); sessionStorage.removeItem(TOKEN_KEY); }
+
+  function clearConnection() {
+    sessionStorage.removeItem(URL_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+  }
+
+  function addWeatherToQuery(query, weather) {
+    if (weather?.temperature_c != null) {
+      query.set("temperature", weather.temperature_c);
+    }
+    if (weather?.humidity_percent != null) {
+      query.set("humidity", weather.humidity_percent);
+    }
+  }
+
   return {
-    base, token, connected, authorized, setConnection, clearConnection, request, upload,
-    health: () => fetch(`${base()}/api/health`, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('Health check failed'); return r.json(); }),
-    status: () => request('/api/status'),
-    readings: (limit = 300) => request(`/api/readings?limit=${limit}`),
-    profiles: () => request('/api/profiles'),
-    createProfile: data => request('/api/profiles', { method: 'POST', body: JSON.stringify(data) }, true),
-    updateProfile: (id, data) => request(`/api/profiles/${id}`, { method: 'PUT', body: JSON.stringify(data) }, true),
-    overview: (id, weather) => { const q = new URLSearchParams(); if (id) q.set('plant_id', id); if (weather?.temperature_c != null) q.set('temperature', weather.temperature_c); if (weather?.humidity_percent != null) q.set('humidity', weather.humidity_percent); return request(`/api/overview${q.size ? `?${q}` : ''}`); },
-    weather: () => request('/api/weather'),
-    assistant: data => request('/api/assistant', { method: 'POST', body: JSON.stringify(data) }, true),
-    identify: file => upload('/api/identify', { image: file }, true),
-    detectProfile: file => upload('/api/profile-detect', { image: file }, true),
-    scan: (id, file) => upload(`/api/phytocare/scan?plant_id=${id}`, { image: file }, true),
-    compare: (id, before, after) => upload(`/api/phytocare/compare?plant_id=${id}`, { before, after }, true),
-    rescue: id => request('/api/phytocare/rescue', { method: 'POST', body: JSON.stringify({ plant_id: Number(id) }) }, true),
-    history: id => request(`/api/phytocare/history?plant_id=${id}`),
-    careEvents: id => request(`/api/care-events?plant_id=${id}`),
-    addCareEvent: data => request('/api/care-events', { method: 'POST', body: JSON.stringify(data) }, true),
-    hardware: () => request('/api/hardware'),
-    command: data => request('/api/hardware/command', { method: 'POST', body: JSON.stringify(data) }, true),
-    anomalies: () => request('/api/anomalies'),
-    incidentReplay: (id, limit = 500) => request(`/api/incident-replay?limit=${limit}${id ? `&plant_id=${encodeURIComponent(id)}` : ''}`),
-    changeSummary: id => request('/api/change-summary', { method: 'POST', body: JSON.stringify({ plant_id: Number(id || 0) }) }, true),
-    passport: (id, weather) => { const q = new URLSearchParams(); if (weather?.temperature_c != null) q.set('temperature', weather.temperature_c); if (weather?.humidity_percent != null) q.set('humidity', weather.humidity_percent); return request(`/api/passport/${id}${q.size ? `?${q}` : ''}`); }
+    base: baseUrl,
+    token: accessToken,
+    connected: isConnected,
+    authorized: hasOperatorAccess,
+    setConnection: saveConnection,
+    clearConnection,
+
+    async health() {
+      const response = await fetch(`${baseUrl()}/api/health`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Health check failed");
+      return response.json();
+    },
+
+    status() {
+      return send("/api/status");
+    },
+
+    readings(limit = 300, plantId) {
+      const query = new URLSearchParams({ limit });
+      if (plantId) query.set("plant_id", plantId);
+      return send(`/api/readings?${query}`);
+    },
+
+    setActiveProfile(plantId) {
+      return postJson("/api/active-profile", { plant_id: plantId ? Number(plantId) : null }, true);
+    },
+
+    profiles() {
+      return send("/api/profiles");
+    },
+
+    createProfile(profile) {
+      return postJson("/api/profiles", profile, true);
+    },
+
+    updateProfile(plantId, profile) {
+      return send(`/api/profiles/${plantId}`, {
+        method: "PUT",
+        body: JSON.stringify(profile),
+      }, true);
+    },
+
+    overview(plantId, weather) {
+      const query = new URLSearchParams();
+      if (plantId) query.set("plant_id", plantId);
+      addWeatherToQuery(query, weather);
+      const suffix = query.size ? `?${query}` : "";
+      return send(`/api/overview${suffix}`);
+    },
+
+    wateringPrediction(plantId, weather) {
+      const query = new URLSearchParams();
+      addWeatherToQuery(query, weather);
+      const suffix = query.size ? `?${query}` : "";
+      return send(`/api/profiles/${plantId}/watering-prediction${suffix}`);
+    },
+
+    applyWateringPrediction(plantId, threshold, decision = "accepted") {
+      return postJson(`/api/profiles/${plantId}/watering-prediction/apply`, {
+        threshold_percent: threshold,
+        decision,
+      }, true);
+    },
+
+    profileCsv(plantId) {
+      return send(`/api/profiles/${plantId}/csv`);
+    },
+
+    selectProfileCsv(plantId, filename, confirmCross = false) {
+      return postJson(`/api/profiles/${plantId}/csv/select`, {
+        filename,
+        confirm_cross_profile: confirmCross,
+      }, true);
+    },
+
+    async downloadProfileCsv(plantId) {
+      const response = await send(`/api/profiles/${plantId}/csv/download`, {}, false, true);
+      const header = response.headers.get("Content-Disposition") || "";
+      const match = header.match(/filename="?([^";]+)"?/);
+      return {
+        blob: await response.blob(),
+        filename: match ? match[1] : `saploguard_p${plantId}.csv`,
+      };
+    },
+
+    captureCropSnapshot(plantId, image, weather) {
+      const body = new FormData();
+      body.append("plant_id", plantId);
+      body.append("image", image, image.name || "crop-photo.jpg");
+      if (weather?.temperature_c != null) body.append("temperature", weather.temperature_c);
+      if (weather?.humidity_percent != null) body.append("humidity", weather.humidity_percent);
+      return send("/api/crop-snapshots", { method: "POST", body }, true);
+    },
+
+    cropSnapshots(plantId) {
+      return send(`/api/crop-snapshots?plant_id=${plantId}&limit=24`);
+    },
+
+    cropAlerts(plantId) {
+      return send(`/api/crop-alerts?plant_id=${plantId}&active_only=true`);
+    },
+
+    architectureMetrics(plantId) {
+      const suffix = plantId ? `?plant_id=${encodeURIComponent(plantId)}` : "";
+      return send(`/api/architecture-metrics${suffix}`);
+    },
+
+    async cropSnapshotImage(snapshotId) {
+      const response = await send(`/api/crop-snapshots/${snapshotId}/image`, {}, false, true);
+      return URL.createObjectURL(await response.blob());
+    },
+
+    acknowledgeCropAlert(alertId) {
+      return postJson(`/api/crop-alerts/${alertId}/acknowledge`, {}, true);
+    },
+
+    weather() {
+      return send("/api/weather");
+    },
+
+    assistant(question) {
+      return postJson("/api/assistant", question, true);
+    },
+
+    identify(image) {
+      return upload("/api/identify", { image });
+    },
+
+    detectProfile(image) {
+      return upload("/api/profile-detect", { image });
+    },
+
+    scan(plantId, image) {
+      return upload(`/api/phytocare/scan?plant_id=${plantId}`, { image });
+    },
+
+    compare(plantId, before, after) {
+      return upload(`/api/phytocare/compare?plant_id=${plantId}`, { before, after });
+    },
+
+    rescue(plantId) {
+      return postJson("/api/phytocare/rescue", { plant_id: Number(plantId) }, true);
+    },
+
+    history(plantId) {
+      return send(`/api/phytocare/history?plant_id=${plantId}`);
+    },
+
+    careEvents(plantId) {
+      return send(`/api/care-events?plant_id=${plantId}`);
+    },
+
+    addCareEvent(event) {
+      return postJson("/api/care-events", event, true);
+    },
+
+    hardware() {
+      return send("/api/hardware");
+    },
+
+    command(command) {
+      return postJson("/api/hardware/command", command, true);
+    },
+
+    anomalies() {
+      return send("/api/anomalies");
+    },
+
+    incidentReplay(plantId, limit = 500) {
+      const query = new URLSearchParams({ limit });
+      if (plantId) query.set("plant_id", plantId);
+      return send(`/api/incident-replay?${query}`);
+    },
+
+    changeSummary(plantId) {
+      return postJson("/api/change-summary", { plant_id: Number(plantId || 0) }, true);
+    },
+
+    passport(plantId, weather) {
+      const query = new URLSearchParams();
+      addWeatherToQuery(query, weather);
+      const suffix = query.size ? `?${query}` : "";
+      return send(`/api/passport/${plantId}${suffix}`);
+    },
   };
 })();

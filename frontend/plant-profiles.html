@@ -21,30 +21,31 @@
 <link href="css/saploguard-palette.css" rel="stylesheet"/>
 <link href="css/saploguard-panels.css" rel="stylesheet"/>
 <link href="css/saploguard-organic.css" rel="stylesheet"/>
+<link href="css/saploguard-refresh.css" rel="stylesheet"/>
 </head>
 <body data-page="plants">
 <div class="app-shell">
 <header class="site-header" id="sidebar">
 <div class="brand-row">
-<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<button class="menu-toggle" id="menu-toggle" title="Toggle navigation" type="button"><span></span><span></span><span></span></button>
+<a class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
 <a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
-<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
 </div>
-<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<nav class="nav-list site-nav" id="site-nav">
 <a class="nav-item" href="index.html">Overview</a>
 <a class="nav-item" href="monitoring.html">Monitoring</a>
 <a class="nav-item" href="fire-detection.html">Fire Detection</a>
 <a class="nav-item" href="watering.html">Watering</a>
 <div class="nav-dropdown">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="helper.html">Helper</a>
 <a class="" href="saplocare.html">Saplocare</a>
 </div>
 </div>
-<a aria-current="page" class="nav-item active" href="plant-profiles.html">Plant Profiles</a>
+<a class="nav-item active" href="plant-profiles.html">Plant Profiles</a>
 <div class="nav-dropdown">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="digital-passport.html">Digital Passport</a>
 <a class="" href="settings.html">Settings</a>
@@ -52,6 +53,7 @@
 </div>
 </nav>
 <div class="header-plant-select">
+<button class="theme-toggle" id="theme-toggle" title="Switch to dark mode" type="button">☾</button>
 <label for="active-plant">Active plant</label>
 <select id="active-plant"><option value="">Select a plant</option></select>
 </div>
@@ -67,6 +69,11 @@
 </div><button class="button button-primary" id="new-profile-btn"><i data-lucide="plus"></i> New
               profile</button>
 </div>
+<article class="panel profile-csv-panel">
+<div><span class="section-index">Profile data</span><h2>CSV file for the active plant</h2><p id="profile-csv-active">No file selected</p></div>
+<label class="field"><span>LINKED CSV FILE</span><select id="profile-csv-select"><option value="">Select or create a CSV</option></select></label>
+<div class="profile-csv-actions"><button class="button button-primary" id="profile-csv-new" type="button">Create CSV for this plant</button><button class="button button-soft" id="profile-csv-download" type="button">Download selected CSV</button></div>
+</article>
 <div class="profiles-layout">
 <article class="panel profile-list-panel">
 <div class="panel-heading">
@@ -90,12 +97,11 @@
 <div class="field-group-title span-2">Sensor calibration <small>Enter measured ADC endpoints
                       only</small></div><label class="field"><span>Moisture min · wet ADC</span><input id="profile-moisture-min" max="1023" min="0" placeholder="Not set" type="number"/></label><label class="field"><span>Moisture max · dry ADC</span><input id="profile-moisture-max" max="1023" min="0" placeholder="Not set" type="number"/></label><label class="field"><span>Light min ·
                       ADC</span><input id="profile-light-min" max="1023" min="0" placeholder="Not set" type="number"/></label><label class="field"><span>Light max · ADC</span><input id="profile-light-max" max="1023" min="0" placeholder="Not set" type="number"/></label>
-<div class="field-group-title span-2">CARE TARGETS <small>AI suggestions must be reviewed</small>
-</div><label class="field"><span>TEMPERATURE MIN · °C</span><input id="profile-temperature-min" max="60" min="-10" placeholder="Not set" step="0.5" type="number"/></label><label class="field"><span>TEMPERATURE MAX · °C</span><input id="profile-temperature-max" max="60" min="-10" placeholder="Not set" step="0.5" type="number"/></label><label class="field"><span>HUMIDITY
+<div class="field-group-title span-2">ADAPTIVE WATERING <small>Set temperature bounds and moisture targets for this plant</small>
+</div><label class="field"><span>WATER AT MOISTURE · %</span><input id="profile-watering-threshold" max="90" min="5" placeholder="30" step="1" type="number"/></label><label class="field"><span>COLD RANGE THRESHOLD · %</span><input id="profile-watering-cold" max="90" min="5" placeholder="Same as target" step="1" type="number"/></label><label class="field"><span>HOT RANGE THRESHOLD · %</span><input id="profile-watering-hot" max="90" min="5" placeholder="Same as target" step="1" type="number"/></label><label class="field"><span>MAX WATER MODIFIER</span><input id="profile-watering-modifier" max="1.25" min="0.75" placeholder="1.25" step="0.05" type="number"/></label><label class="field"><span>TEMPERATURE MIN · °C</span><input id="profile-temperature-min" max="60" min="-10" placeholder="Not set" step="0.5" type="number"/></label><label class="field"><span>TEMPERATURE MAX · °C</span><input id="profile-temperature-max" max="60" min="-10" placeholder="Not set" step="0.5" type="number"/></label><label class="field"><span>HUMIDITY
                       MIN · %</span><input id="profile-humidity-min" max="100" min="0" placeholder="Not set" step="0.5" type="number"/></label><label class="field"><span>HUMIDITY MAX · %</span><input id="profile-humidity-max" max="100" min="0" placeholder="Not set" step="0.5" type="number"/></label><label class="field span-2"><span>CARE NOTES</span><textarea id="profile-notes" placeholder="Observations, care preferences, reminders..." rows="3"></textarea></label>
 </div>
-<div class="form-actions"><button class="button button-quiet" id="clear-profile" type="button">Clear</button><button class="button button-primary" type="submit">Save plant
-                    profile <i data-lucide="arrow-right"></i></button></div>
+<div class="form-actions"><button class="button button-quiet" id="clear-profile" type="button">Clear</button><button class="button button-primary" type="submit"><span class="profile-save-full">Save plant profile</span><span class="profile-save-short">Save</span> <i data-lucide="arrow-right"></i></button></div>
 </form>
 <div class="ai-suggest">
 <div><span class="ai-mini-icon"><i data-lucide="sparkles"></i></span>
@@ -111,10 +117,10 @@
 </div>
 </section>
 </div>
-<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+<footer class="app-footer"><span>SAPLOGUARD - Shaishan &amp; Swayam.</span></footer>
 </main>
 </div>
-<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="toast-region" id="toast-region"></div>
 <div class="loading-overlay hidden" id="loading-overlay">
 <div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
 <p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>

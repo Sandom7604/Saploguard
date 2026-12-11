@@ -21,22 +21,23 @@
 <link href="css/saploguard-palette.css" rel="stylesheet"/>
 <link href="css/saploguard-panels.css" rel="stylesheet"/>
 <link href="css/saploguard-organic.css" rel="stylesheet"/>
+<link href="css/saploguard-refresh.css" rel="stylesheet"/>
 </head>
 <body data-page="fire">
 <div class="app-shell">
 <header class="site-header" id="sidebar">
 <div class="brand-row">
-<a aria-label="SAPLOGUARD overview" class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
+<button class="menu-toggle" id="menu-toggle" title="Toggle navigation" type="button"><span></span><span></span><span></span></button>
+<a class="brand-mark-link" href="index.html"><img alt="SAPLOGUARD leaf mark" class="brand-logo" src="images/saploguard-mark.png"/></a>
 <a class="brand-heading" href="index.html"><strong>SAPLOGUARD</strong></a>
-<button aria-label="Toggle navigation" class="menu-toggle" id="menu-toggle" type="button"><span></span><span></span><span></span></button>
 </div>
-<nav aria-label="Main navigation" class="nav-list site-nav" id="site-nav">
+<nav class="nav-list site-nav" id="site-nav">
 <a class="nav-item" href="index.html">Overview</a>
 <a class="nav-item" href="monitoring.html">Monitoring</a>
-<a aria-current="page" class="nav-item active" href="fire-detection.html">Fire Detection</a>
+<a class="nav-item active" href="fire-detection.html">Fire Detection</a>
 <a class="nav-item" href="watering.html">Watering</a>
 <div class="nav-dropdown">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">AI Care <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="helper.html">Helper</a>
 <a class="" href="saplocare.html">Saplocare</a>
@@ -44,7 +45,7 @@
 </div>
 <a class="nav-item" href="plant-profiles.html">Plant Profiles</a>
 <div class="nav-dropdown">
-<button aria-expanded="false" class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
+<button class="nav-dropdown-button" type="button">Systems <span>⌄</span></button>
 <div class="dropdown-menu">
 <a class="" href="digital-passport.html">Digital Passport</a>
 <a class="" href="settings.html">Settings</a>
@@ -52,6 +53,7 @@
 </div>
 </nav>
 <div class="header-plant-select">
+<button class="theme-toggle" id="theme-toggle" title="Switch to dark mode" type="button">☾</button>
 <label for="active-plant">Active plant</label>
 <select id="active-plant"><option value="">Select a plant</option></select>
 </div>
@@ -60,17 +62,15 @@
 <div class="page-wrap">
 <section class="page active" id="page-fire">
 <div class="page-title-row"><div><h1>Fire Detection</h1><p class="page-intro">Live status from the Arduino digital fire-sensor input.</p></div><span class="live-tag"><i></i> Sensor feed</span></div>
-<article aria-live="polite" class="panel fire-status-panel" id="fire-status-panel"><div class="fire-status-icon" id="fire-status-icon"><i data-lucide="shield-check"></i></div><div class="fire-status-copy"><span class="section-index">Current sensor state</span><h2 id="fire-status-title">Waiting for sensor</h2><p id="fire-status-description">Start the Arduino logger and connect the sensor to receive readings.</p></div><span class="fire-state-pill" id="fire-state-pill">UNKNOWN</span></article>
-<div class="fire-info-grid"><article class="panel fire-info-card"><span class="section-index">Digital input</span><b id="fire-signal-value">—</b><p>LOW means the sensor is triggered. HIGH means no trigger is currently reported.</p></article><article class="panel fire-info-card"><span class="section-index">Last sensor update</span><b id="fire-last-seen">—</b><p>Time of the latest sensor reading received by SAPLOGUARD.</p></article><article class="panel fire-info-card"><span class="section-index">Triggered readings</span><b id="fire-signal-count">—</b><p>LOW readings in the currently loaded history.</p></article></div>
-<div class="fire-controls-grid"><article class="panel"><span class="section-index">Detection control</span><h3>Detection state</h3><p>The current logger starts fire-sensor monitoring when it connects. The backend does not expose a remote detection ON/OFF command, so this page reports the live input without presenting a non-working switch.</p><b class="control-state">Enabled while the logger is running</b></article><article class="panel"><span class="section-index">Alarm management</span><h3>Audible alert</h3><p>The Arduino buzzer sounds while the fire sensor is triggered. The Python logger no longer plays an audio alarm.</p><b class="control-state">Arduino buzzer</b></article></div>
-<article class="panel fire-note-panel"><div class="panel-heading"><div><span class="section-index">Important limitation</span><h3>Demonstration sensor, not fire protection</h3></div><i data-lucide="info"></i></div><p>This is an educational IR sensor demonstration, not a certified fire alarm. Infrared sources may cause false alerts, and the sensor may miss a real fire. Never use this project as a replacement for smoke alarms or emergency procedures. The small demonstration pump is not a fire-suppression device and must never be used on real fires, particularly electrical or oil fires.</p></article>
-<div class="panel unavailable-controls"><span class="section-index">Automatic fire response</span><h3>Fire-triggered pump sequence</h3><p>If the sensor stays LOW continuously for 5 seconds, the Arduino starts the pump automatically. It runs in hardware-limited 3-second pulses with a 1-second pause, continuously checking the sensor. When the sensor returns HIGH, the pump stops and the buzzer switches off.</p><b class="control-state">Runs locally on the Arduino</b></div><article class="panel fire-auto-status"><span class="section-index">Automatic watering</span><h3>Watering automation</h3><p>Separate from fire sensor monitoring. Change this setting on the Watering page.</p><b id="fire-auto-watering-status">Unknown</b><a class="text-link" href="watering.html">Manage watering →</a></article>
+<article class="panel fire-status-panel" id="fire-status-panel"><div class="fire-status-icon" id="fire-status-icon"><i data-lucide="shield-check"></i></div><div class="fire-status-copy"><span class="section-index">Current sensor state</span><h2 id="fire-status-title">Waiting for sensor</h2><p id="fire-status-description">Start the Arduino logger and connect the sensor to receive readings.</p></div><span class="fire-state-pill" id="fire-state-pill">UNKNOWN</span></article>
+<div class="fire-info-grid"><article class="panel fire-info-card"><span>Digital input</span><b id="fire-signal-value">—</b></article><article class="panel fire-info-card"><span>Last sensor update</span><b id="fire-last-seen">—</b></article><article class="panel fire-info-card"><span>Triggered readings</span><b id="fire-signal-count">—</b></article></div>
+<article class="panel fire-details-box"><h3>Response and notes</h3><p>LOW sounds the Arduino buzzer. After 5 continuous seconds, the Arduino runs the pump in 3-second pulses with 1-second pauses; HIGH stops both. Monitoring starts with the logger and has no page switch. This demo IR sensor can miss or falsely detect a fire; keep certified smoke alarms. The pump is not firefighting equipment.</p><div class="fire-watering-status"><span>Separate watering automation</span><b id="fire-auto-watering-status">Unknown</b><a class="text-link" href="watering.html">Manage watering →</a></div></article>
 </section>
 </div>
-<footer class="app-footer"><span>SAPLOGUARD</span><span>Local hardware</span></footer>
+<footer class="app-footer"><span>SAPLOGUARD - Shaishan &amp; Swayam.</span></footer>
 </main>
 </div>
-<div aria-live="polite" class="toast-region" id="toast-region"></div>
+<div class="toast-region" id="toast-region"></div>
 <div class="loading-overlay hidden" id="loading-overlay">
 <div class="loading-card"><span class="loader-orbit"><i></i></span><b id="loading-title">Working on it</b>
 <p id="loading-copy">Please wait while SAPLOGUARD processes your request.</p>

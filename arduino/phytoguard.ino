@@ -45,15 +45,24 @@ const unsigned long FIRE_PUMP_RESTART_DELAY_MS = 1000UL;
 unsigned long fireDetectedSince = 0;
 unsigned long lastFirePumpStopTime = 0;
 bool fireConfirmed = false;
+bool fireBuzzerSilenced = false;
+bool visualMajorBuzzerEnabled = false;
+unsigned long visualBuzzerStartedAt = 0;
+const unsigned long FIRE_BUZZER_MAX_MS = 120000UL;
+const unsigned long VISUAL_BUZZER_MAX_MS = 60000UL;
+const unsigned long BUZZER_CYCLE_MS = 1000UL;
+const unsigned long BUZZER_ON_MS = 250UL;
 
 // ---------------- SERIAL COMMAND BUFFER ----------------
 char commandBuffer[40];
 byte commandIndex = 0;
 
-void printPumpStatus(const char *status) {
+void printPumpStatus(const char *status, unsigned long durationMs = 0) {
   Serial.print("{\"type\":\"pump\",\"status\":\"");
   Serial.print(status);
-  Serial.println("\"}");
+  Serial.print("\",\"duration_ms\":");
+  Serial.print(durationMs);
+  Serial.println("}");
 }
 
 void printModeStatus(const char *mode) {
@@ -81,10 +90,11 @@ void printConfiguration() {
 void stopPump(const char *reason = "OFF") {
   if (PUMP_CONNECTED) digitalWrite(RELAY_PIN, RELAY_OFF);
   if (pumpRunning) {
+    unsigned long runTime = (unsigned long)(millis() - pumpStartTime);
     pumpRunning = false;
     lastPumpStopTime = millis();
     hasWatered = true;
-    printPumpStatus(reason);
+    printPumpStatus(reason, runTime);
   } else if (strcmp(reason, "STOP_COMMAND_RECEIVED") == 0) {
     printPumpStatus(reason);
   }
@@ -108,7 +118,7 @@ void startPump(unsigned long durationMs, bool automatic) {
   digitalWrite(RELAY_PIN, RELAY_ON);
   pumpStartTime = millis();
   pumpRunning = true;
-  printPumpStatus(automatic ? "AUTO_ON" : "ON");
+  printPumpStatus(automatic ? "AUTO_ON" : "ON", durationMs);
 }
 
 void startFirePumpPulse() {
@@ -118,7 +128,7 @@ void startFirePumpPulse() {
   digitalWrite(RELAY_PIN, RELAY_ON);
   pumpStartTime = millis();
   pumpRunning = true;
-  printPumpStatus("FIRE_AUTO_ON");
+  printPumpStatus("FIRE_AUTO_ON", MAX_PUMP_RUNTIME_MS);
 }
 
 void setMode(const char *requestedMode) {
@@ -138,6 +148,18 @@ void setMode(const char *requestedMode) {
 }
 
 void processCommand(char *command) {
+  if (strcmp(command, "BUZZER:MAJOR") == 0) {
+    visualMajorBuzzerEnabled = true;
+    visualBuzzerStartedAt = millis();
+    Serial.println("{\"type\":\"buzzer\",\"status\":\"MAJOR_ALERT\"}");
+    return;
+  }
+  if (strcmp(command, "BUZZER:SILENCE") == 0) {
+    visualMajorBuzzerEnabled = false;
+    fireBuzzerSilenced = true;
+    Serial.println("{\"type\":\"buzzer\",\"status\":\"ACKNOWLEDGED\"}");
+    return;
+  }
   if (strcmp(command, "STOP") == 0) {
     autoWateringEnabled = false;
     autoDryThreshold = -1;
@@ -219,7 +241,6 @@ void loop() {
   // Read the fire input continuously, independently of the slower
   // dashboard sensor-reporting interval.
   int liveFireSignal = digitalRead(FIRE_SENSOR_PIN); // LOW = triggered
-  digitalWrite(BUZZER_PIN, liveFireSignal == 0 ? HIGH : LOW);
 
   if (liveFireSignal == 0) {
     if (fireDetectedSince == 0) {
@@ -240,6 +261,7 @@ void loop() {
     }
   } else {
     fireDetectedSince = 0;
+    fireBuzzerSilenced = false;
     if (fireConfirmed) {
       fireConfirmed = false;
       if (pumpRunning) {
@@ -249,6 +271,23 @@ void loop() {
       Serial.println("{\"type\":\"fire\",\"status\":\"CLEARED\"}");
     }
   }
+
+  bool fireBuzzerActive = liveFireSignal == 0 && !fireBuzzerSilenced && fireDetectedSince != 0;
+  if (fireBuzzerActive && (unsigned long)(millis() - fireDetectedSince) >= FIRE_BUZZER_MAX_MS) {
+    fireBuzzerSilenced = true;
+    fireBuzzerActive = false;
+    Serial.println("{\"type\":\"buzzer\",\"status\":\"FIRE_TIMEOUT\"}");
+  }
+
+  bool cropBuzzerActive = visualMajorBuzzerEnabled;
+  if (cropBuzzerActive && (unsigned long)(millis() - visualBuzzerStartedAt) >= VISUAL_BUZZER_MAX_MS) {
+    visualMajorBuzzerEnabled = false;
+    cropBuzzerActive = false;
+    Serial.println("{\"type\":\"buzzer\",\"status\":\"MAJOR_TIMEOUT\"}");
+  }
+
+  bool beepWindow = (millis() % BUZZER_CYCLE_MS) < BUZZER_ON_MS;
+  digitalWrite(BUZZER_PIN, (fireBuzzerActive || cropBuzzerActive) && beepWindow ? HIGH : LOW);
 
   // Hardware-side timeout
   if (pumpRunning && (unsigned long)(millis() - pumpStartTime) >= MAX_PUMP_RUNTIME_MS) {
