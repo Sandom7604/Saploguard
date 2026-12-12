@@ -188,14 +188,18 @@ const PGApi = (() => {
       };
     },
 
-    captureCropSnapshot(plantId, image, weather) {
+    captureCropSnapshot(plantId, image, weather, captureRequestId = "") {
       const body = new FormData();
       body.append("plant_id", plantId);
       body.append("image", image, image.name || "crop-photo.jpg");
+      if (captureRequestId) body.append("capture_request_id", captureRequestId);
       if (weather?.temperature_c != null) body.append("temperature", weather.temperature_c);
       if (weather?.humidity_percent != null) body.append("humidity", weather.humidity_percent);
       return send("/api/crop-snapshots", { method: "POST", body }, true);
     },
+
+    requestCropCapture(plantId) { return postJson("/api/crop-capture-requests", { plant_id: plantId }, true); },
+    nextCropCapture(plantId) { return send(`/api/crop-capture-requests/next?plant_id=${plantId}`, {}, true); },
 
     cropSnapshots(plantId) {
       return send(`/api/crop-snapshots?plant_id=${plantId}&limit=24`);

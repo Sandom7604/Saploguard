@@ -374,6 +374,7 @@
     setText("#watering-ml-status", hasPlant ? learningMessage : "Select a plant profile to view a suggestion.");
     setText("#watering-ml-rate", depletionText);
     setText("#watering-ml-hours", timeText);
+    setText("#watering-ml-mae", prediction.mae_percent_points == null ? "Need more holdout readings" : `${prediction.mae_percent_points} · ${prediction.validation_samples} checks`);
     setText("#watering-ml-threshold", `${prediction.suggested_threshold_percent}%`);
     setText("#watering-ml-factor", `${prediction.water_factor}×`);
 
@@ -878,6 +879,14 @@
       getElement("#capture-crop-now").disabled = false;
       getElement("#start-crop-loop").disabled = false;
       setText("#camera-state", "Camera is live");
+      clearInterval(state.cropCapturePollTimer);
+      state.cropCapturePollTimer = setInterval(async () => {
+        if (!state.cropCameraStream || !state.activeId) return;
+        try {
+          const request = await PGApi.nextCropCapture(state.activeId);
+          if (request?.id) await sendCropSnapshot(await captureCropPhoto(), request.id);
+        } catch (_) { /* Keep the local camera running if the backend is briefly unavailable. */ }
+      }, 3000);
 
       if (localStorage.getItem(cropLoopKey) === "yes") {
         const savedDue = Number(localStorage.getItem(cropDueKey));
@@ -952,14 +961,14 @@
     });
   }
 
-  async function sendCropSnapshot(photo) {
+  async function sendCropSnapshot(photo, captureRequestId = "") {
     if (!state.activeId) {
       toast("Select a plant profile before saving a photo.", "error");
       return;
     }
     const result = await withLoading(
       "Saving crop photo and checking for visible issues",
-      () => PGApi.captureCropSnapshot(state.activeId, photo, state.weather),
+      () => PGApi.captureCropSnapshot(state.activeId, photo, state.weather, captureRequestId),
       "Saving the photo and asking the local backend to assess it with this plant's recent context.",
     );
     const severity = result.assessment?.severity || "none";
@@ -1841,7 +1850,12 @@
   getElement("#stop-crop-loop")?.addEventListener("click", stopCropLoop);
   getElement("#capture-crop-now")?.addEventListener("click", async () => {
     try {
-      await sendCropSnapshot(await captureCropPhoto());
+      if (state.cropCameraStream) {
+        await sendCropSnapshot(await captureCropPhoto());
+      } else {
+        await PGApi.requestCropCapture(state.activeId);
+        toast("Capture requested from the connected camera device.");
+      }
     } catch (error) {
       toast(error.message, "error");
     }

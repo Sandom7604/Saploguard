@@ -1,0 +1,1 @@
+timestamp,plant_id,plant_name,moisture_raw_adc,moisture_percent,light,ir,calibration_wet_adc,calibration_dry_adc

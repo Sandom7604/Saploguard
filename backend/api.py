@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 ROOT = Path(__file__).resolve().parents[1]
+CROP_CAPTURE_REQUESTS = {}
 load_dotenv(ROOT / ".env")
 
 from backend import database as db  
@@ -203,6 +204,21 @@ def _watering_prediction(plant_id, temperature=None, humidity=None):
         denom = sum((x-xm)**2 for x in xs)
         slope = sum((x-xm)*(y-ym) for x,y in zip(xs,ys))/denom if denom else 0
         depletion = max(0.0, -slope)
+        # Walk-forward validation: fit only earlier points, then predict each later point.
+        validation_errors = []
+        validation_start = max(4, int(len(points) * 0.8))
+        for index in range(validation_start, len(points)):
+            history = points[max(0, index - 80):index]
+            if len(history) < 4:
+                continue
+            hx = [point[0] / 3600 for point in history]
+            hy = [point[1] for point in history]
+            hxm, hym = sum(hx) / len(hx), sum(hy) / len(hy)
+            hdenom = sum((x - hxm) ** 2 for x in hx)
+            hslope = sum((x - hxm) * (y - hym) for x, y in zip(hx, hy)) / hdenom if hdenom else 0
+            predicted = hym + hslope * (points[index][0] / 3600 - hxm)
+            validation_errors.append(abs(points[index][1] - predicted))
+        mae = sum(validation_errors) / len(validation_errors) if validation_errors else None
         current = points[-1][1]
         hours = max(0.0, (current-base)/depletion) if depletion > 0 else None
         factor = 1.0 + min(0.25, max(0.0, depletion/20))
@@ -216,12 +232,12 @@ def _watering_prediction(plant_id, temperature=None, humidity=None):
                 "hours_to_threshold":None if hours is None else round(hours,1),
                 "suggested_threshold_percent":round(max(5,min(90,base)),1),
                 "applied_threshold_percent":round(base,1), "water_factor":round(factor,2),
-                "current_moisture_percent":round(points[-1][1],1), "temperature":temperature,
+                "current_moisture_percent":round(points[-1][1],1), "mae_percent_points":None if mae is None else round(mae,2), "validation_samples":len(validation_errors), "temperature":temperature,
                 "bounded_temperature":clamped_temp, "temperature_out_of_range":bool(temperature is not None and ((tmin is not None and temperature<float(tmin)) or (tmax is not None and temperature>float(tmax)))), "humidity":humidity,
                 "message":"Estimate uses recent calibrated readings; watering remains subject to Arduino safeguards."}
     return {"status":"learning", "samples":len(points), "depletion_rate":None, "hours_to_threshold":None,
             "suggested_threshold_percent":round(max(5,min(90,base)),1), "applied_threshold_percent":round(base,1),
-            "water_factor":1.0, "current_moisture_percent":points[-1][1] if points else None,
+            "water_factor":1.0, "current_moisture_percent":points[-1][1] if points else None, "mae_percent_points":None, "validation_samples":0,
             "bounded_temperature":clamped_temp,"temperature_out_of_range":bool(temperature is not None and ((tmin is not None and temperature<float(tmin)) or (tmax is not None and temperature>float(tmax)))),
             "temperature":temperature,"humidity":humidity,"message":"Collect at least four calibrated readings to estimate depletion."}
 
@@ -446,12 +462,30 @@ async def assistant(payload: QuestionInput, _: bool = Depends(require_token)):
     return {"answer": answer or "The AI returned no displayable text. Please try again."}
 
 
+@app.post("/api/crop-capture-requests")
+def request_crop_capture(payload: PlantIdInput, _: bool = Depends(require_token)):
+    _profile(payload.plant_id)
+    request_id = uuid.uuid4().hex
+    CROP_CAPTURE_REQUESTS[request_id] = {"id": request_id, "plant_id": payload.plant_id, "status": "pending", "created_at": datetime.now(timezone.utc).isoformat()}
+    return CROP_CAPTURE_REQUESTS[request_id]
+
+
+@app.get("/api/crop-capture-requests/next")
+def next_crop_capture(plant_id: int, _: bool = Depends(require_token)):
+    for request in CROP_CAPTURE_REQUESTS.values():
+        if request["plant_id"] == plant_id and request["status"] == "pending":
+            request["status"] = "claimed"
+            return request
+    return {"id": None}
+
+
 @app.post("/api/crop-snapshots")
 async def create_crop_snapshot(
     plant_id: int = Form(...),
     image: UploadFile = File(...),
     temperature: float | None = Form(None),
     humidity: float | None = Form(None),
+    capture_request_id: str | None = Form(None),
     _: bool = Depends(require_token),
 ):
     profile = _profile(plant_id)
