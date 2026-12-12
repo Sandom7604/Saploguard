@@ -911,7 +911,7 @@
     setText("#camera-state", "Camera off");
     if (getElement("#start-crop-camera")) getElement("#start-crop-camera").disabled = false;
     if (getElement("#stop-crop-camera")) getElement("#stop-crop-camera").disabled = true;
-    if (getElement("#capture-crop-now")) getElement("#capture-crop-now").disabled = true;
+    if (getElement("#capture-crop-now")) getElement("#capture-crop-now").disabled = false;
     if (getElement("#start-crop-loop")) getElement("#start-crop-loop").disabled = true;
     if (getElement("#stop-crop-loop")) getElement("#stop-crop-loop").disabled = true;
   }
@@ -1850,6 +1850,8 @@
   getElement("#stop-crop-loop")?.addEventListener("click", stopCropLoop);
   getElement("#capture-crop-now")?.addEventListener("click", async () => {
     try {
+      if (!state.activeId) { toast("Select a plant profile first.", "error"); return; }
+      if (!PGApi.authorized()) { toast("Connect this device to the same backend and operator token first.", "error"); return; }
       if (state.cropCameraStream) {
         await sendCropSnapshot(await captureCropPhoto());
       } else {
