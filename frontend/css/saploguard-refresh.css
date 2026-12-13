@@ -142,6 +142,7 @@ input:focus, select:focus, textarea:focus { border-color: #729477 !important; ou
 .crop-snapshot-card > .delete-crop-snapshot { justify-self:start; min-height:0; padding:4px 9px; font-size:11px; line-height:1.2; }
 .crop-snapshot-card, .passport-crop-row { display:grid; grid-template-columns:minmax(120px,220px) minmax(0,1fr); gap:16px; padding:14px; border:1px solid var(--line); border-radius:12px; background:#fff; }
 .crop-snapshot-card img, .passport-crop-row img { width:100%; max-height:170px; aspect-ratio:4/3; object-fit:cover; border-radius:9px; background:#eef1ec; }
+.crop-snapshot-card img { display:block; width:auto; max-width:100%; height:auto; max-height:320px; aspect-ratio:auto; object-fit:contain; margin:0 auto; }
 .crop-snapshot-card h3 { margin:8px 0; color:#2d4934; }
 .crop-snapshot-card p, .passport-crop-row p { margin:5px 0; font-size:13px; }
 .crop-snapshot-card small, .passport-crop-row small { color:var(--muted); }

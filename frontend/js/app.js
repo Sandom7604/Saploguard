@@ -375,6 +375,22 @@
     renderChanges();
   }
 
+  function renderRecentActivity(items) {
+    const list = getElement("#recent-activity");
+    if (!list) return;
+    const recentItems = (items || [])
+      .filter((item) => !/rescue plan|daily summary/i.test(item.event_type || ""))
+      .sort((first, second) => {
+        const firstTime = parseDateTime(first.timestamp).getTime() || 0;
+        const secondTime = parseDateTime(second.timestamp).getTime() || 0;
+        return secondTime - firstTime;
+      })
+      .slice(0, 5);
+    list.innerHTML = recentItems.length
+      ? recentItems.map((item) => `<div class="activity-item"><div><b>${escapeHtml(item.event_type || item.sensor || "Recorded activity")}</b><p>${escapeHtml(item.notes || item.message || "Care event recorded")} · ${escapeHtml(formatDateTime(item.timestamp))}</p></div></div>`).join("")
+      : '<div class="empty-line">No care events or sensor alerts recorded for this plant yet.</div>';
+  }
+
   function renderWateringPrediction() {
     const prediction = state.wateringPrediction;
     if (!prediction) return;
@@ -1096,6 +1112,12 @@
       if (state.page === "overview") {
         state.overviewData = await PGApi.overview(state.activeId || null, state.weather);
         renderOverview(state.overviewData);
+        if (state.activeId) {
+          const activity = await PGApi.careEvents(state.activeId).catch(() => null);
+          if (activity) renderRecentActivity(activity.items || []);
+        } else {
+          renderRecentActivity([]);
+        }
       }
       if (["overview", "monitoring"].includes(state.page)) renderMetrics();
       if (["monitoring", "watering"].includes(state.page) && state.activeId) {
