@@ -24,6 +24,7 @@
     activeProfileSyncedId: null,
     cropCameraStream: null,
     cropCaptureTimer: null,
+    cropSnapshotSignature: null,
     architectureMetrics: null,
     overviewData: null,
   };
@@ -259,12 +260,45 @@
     }
   }
 
+  function calculateLocalEnvironmentScore(readings, profile, weather) {
+    if (!profile) return null;
+    const checks = [
+      ["moisture", "moisture_min", "moisture_max", "soil moisture"],
+      ["light", "light_min", "light_max", "light"],
+      ["temperature", "temperature_min", "temperature_max", "temperature"],
+      ["humidity", "humidity_min", "humidity_max", "humidity"],
+    ];
+    const scores = [];
+    checks.forEach(([readingKey, minKey, maxKey, label]) => {
+      const value = readingKey === "temperature" ? weather?.temperature_c
+        : readingKey === "humidity" ? weather?.humidity_percent
+          : readings?.[readingKey];
+      const low = Number(profile[minKey]);
+      const high = Number(profile[maxKey]);
+      if (value == null || profile[minKey] == null || profile[maxKey] == null || high < low) return;
+      const span = Math.max(high - low, 1);
+      const distance = value < low ? low - value : value > high ? value - high : 0;
+      scores.push({ label, score: Math.round(Math.max(0, 100 - 100 * distance / span)), outside: distance > 0 });
+    });
+    if (!scores.length) return null;
+    const score = Math.round(scores.reduce((total, item) => total + item.score, 0) / scores.length);
+    const outside = scores.filter((item) => item.outside).map((item) => item.label);
+    return {
+      score,
+      explanation: outside.length
+        ? `Score uses ${scores.length} available readings. ${outside.join(" and ")} ${outside.length === 1 ? "is" : "are"} outside the profile range.`
+        : `All ${scores.length} available readings are within the profile ranges.`,
+    };
+  }
+
   function renderOverview(data) {
     if (!getElement("#system-banner")) return;
     state.latest = data.latest || state.latest;
     state.hardware = data.hardware || state.hardware;
     const selectedPlant = getActivePlant();
-    const score = data.score;
+    const score = data.score?.score != null
+      ? data.score
+      : calculateLocalEnvironmentScore(state.latest, selectedPlant, state.weather);
     state.wateringPrediction = data.watering_prediction || null;
     renderCropAlertBanner(data.latest_crop_alert || null);
     renderMetrics();
@@ -289,7 +323,9 @@
       getElement("#score-ring").style.background =
         "conic-gradient(#E3E8EF 0deg,#E3E8EF 360deg)";
       getElement("#score-explain").textContent =
-        "Configure care ranges and collect readings to calculate a score.";
+        selectedPlant
+          ? "Set target ranges and collect readings to calculate the environment score."
+          : "Select a plant profile to see its environment score.";
     }
     const online = Boolean(state.hardware?.arduino_connected);
     setStatus(
@@ -723,6 +759,10 @@
   function renderCropSnapshots(items) {
     const list = getElement("#crop-snapshot-list");
     if (!list) return;
+    const visibleItems = items.slice(0, 8);
+    const signature = visibleItems.map((item) => `${item.id}:${item.timestamp}`).join("|");
+    if (signature === state.cropSnapshotSignature) return;
+    state.cropSnapshotSignature = signature;
     (state.cropImageUrls || []).forEach((url) => URL.revokeObjectURL(url));
     state.cropImageUrls = [];
 
@@ -731,15 +771,18 @@
       return;
     }
 
-    list.innerHTML = items.slice(0, 8).map((item) => {
+    const renderCard = (item) => {
       const assessment = item.assessment || {};
       const causes = (assessment.likely_causes || []).map(escapeHtml).join(" · ") || "None reported";
       const nextSteps = (assessment.recommended_next_steps || []).map(escapeHtml).join(" · ") || "Review the photo and sensor context.";
       const severity = escapeHtml((item.severity || "none").toUpperCase());
-      return `<article class="crop-snapshot-card"><details open><summary>${severity} · ${escapeHtml(formatDateTime(item.timestamp))} · ${escapeHtml(assessment.condition || "Visual review")}</summary><img id="crop-snapshot-image-${item.id}" alt="Saved crop snapshot"/><div><p><b>Visible evidence:</b> ${(assessment.visible_evidence || []).map(escapeHtml).join(" · ") || "No issue recorded"}</p><p><b>Possible causes:</b> ${causes}</p><p><b>Next steps:</b> ${nextSteps}</p><small>${escapeHtml(assessment.confidence_note || "Image-only assessment; check the plant directly.")}</small></div></details><button class="button button-quiet delete-crop-snapshot" data-snapshot-id="${item.id}" type="button">Delete response</button></article>`;
-    }).join("");
+      return `<article class="crop-snapshot-card"><details open><summary>${severity} · ${escapeHtml(formatDateTime(item.timestamp))} · ${escapeHtml(assessment.condition || "Visual review")}</summary><img id="crop-snapshot-image-${item.id}" alt="Saved crop snapshot"/><div><p><b>Visible evidence:</b> ${(assessment.visible_evidence || []).map(escapeHtml).join(" · ") || "No issue recorded"}</p><p><b>Possible causes:</b> ${causes}</p><p><b>Next steps:</b> ${nextSteps}</p><small>${escapeHtml(assessment.confidence_note || "Image-only assessment; check the plant directly.")}</small></div></details><button class="button button-quiet delete-crop-snapshot" data-snapshot-id="${item.id}" type="button">Delete</button></article>`;
+    };
+    list.innerHTML = renderCard(visibleItems[0]) + (visibleItems.length > 1
+      ? `<details class="older-crop-responses"><summary>Show ${visibleItems.length - 1} older responses</summary><div>${visibleItems.slice(1).map(renderCard).join("")}</div></details>`
+      : "");
 
-    items.slice(0, 8).forEach(async (item) => {
+    visibleItems.forEach(async (item) => {
       try {
         const url = await PGApi.cropSnapshotImage(item.id);
         state.cropImageUrls.push(url);

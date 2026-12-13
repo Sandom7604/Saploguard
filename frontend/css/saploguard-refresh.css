@@ -136,6 +136,10 @@ input:focus, select:focus, textarea:focus { border-color: #729477 !important; ou
 .crop-capture-details > summary, .crop-snapshot-card details > summary { cursor:pointer; font-weight:600; }
 .crop-capture-details > summary { margin-bottom:14px; }
 .crop-snapshot-card details > summary { margin-bottom:10px; }
+.older-crop-responses > summary { cursor:pointer; width:max-content; color:var(--muted); font-size:13px; }
+.older-crop-responses > div { display:grid; gap:12px; margin-top:12px; }
+.crop-snapshot-card > details, .crop-snapshot-card > .delete-crop-snapshot { grid-column:1 / -1; }
+.crop-snapshot-card > .delete-crop-snapshot { justify-self:start; min-height:0; padding:4px 9px; font-size:11px; line-height:1.2; }
 .crop-snapshot-card, .passport-crop-row { display:grid; grid-template-columns:minmax(120px,220px) minmax(0,1fr); gap:16px; padding:14px; border:1px solid var(--line); border-radius:12px; background:#fff; }
 .crop-snapshot-card img, .passport-crop-row img { width:100%; max-height:170px; aspect-ratio:4/3; object-fit:cover; border-radius:9px; background:#eef1ec; }
 .crop-snapshot-card h3 { margin:8px 0; color:#2d4934; }
