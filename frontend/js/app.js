@@ -323,7 +323,12 @@
       notes: anomaly.message,
       timestamp: anomaly.timestamp,
     }));
-    const recentEvents = [...careEvents, ...commandEvents, ...sensorAlerts]
+    const wateringEvents = (data.watering_events || []).map((event) => ({
+      title: event.status === "AUTO_ON" ? "Automatic watering" : event.status === "ON" ? "Manual watering" : `Pump · ${event.status.replaceAll("_", " ").toLowerCase()}`,
+      notes: `${event.duration_ms || 0} ms${event.safeguard_result ? ` · ${event.safeguard_result.replaceAll("_", " ").toLowerCase()}` : ""}`,
+      timestamp: event.timestamp,
+    }));
+    const recentEvents = [...careEvents, ...commandEvents, ...sensorAlerts, ...wateringEvents]
       .sort((first, second) => parseDateTime(second.timestamp).getTime() - parseDateTime(first.timestamp).getTime())
       .slice(0, 5);
     getElement("#recent-activity").innerHTML = recentEvents.length
@@ -375,6 +380,9 @@
     setText("#watering-ml-rate", depletionText);
     setText("#watering-ml-hours", timeText);
     setText("#watering-ml-mae", prediction.mae_percent_points == null ? "Need more holdout readings" : `${prediction.mae_percent_points} · ${prediction.validation_samples} checks`);
+    setText("#watering-ml-baseline", prediction.persistence_mae_percent_points == null ? "Need more holdout readings" : `${prediction.persistence_mae_percent_points} · same checks`);
+    const improvement = prediction.baseline_improvement_percent;
+    setText("#watering-ml-benchmark", improvement == null ? "Validation uses the same held-out readings for both estimates." : improvement > 0 ? `Trend model beats persistence by ${improvement}% across ${prediction.validation_samples} checks.` : `Trend model does not beat persistence across these ${prediction.validation_samples} checks.`);
     setText("#watering-ml-threshold", `${prediction.suggested_threshold_percent}%`);
     setText("#watering-ml-factor", `${prediction.water_factor}×`);
 
@@ -728,7 +736,7 @@
       const causes = (assessment.likely_causes || []).map(escapeHtml).join(" · ") || "None reported";
       const nextSteps = (assessment.recommended_next_steps || []).map(escapeHtml).join(" · ") || "Review the photo and sensor context.";
       const severity = escapeHtml((item.severity || "none").toUpperCase());
-      return `<article class="crop-snapshot-card"><img id="crop-snapshot-image-${item.id}" alt="Saved crop snapshot"/><div><span class="subtle-tag">${severity} · ${escapeHtml(formatDateTime(item.timestamp))}</span><h3>${escapeHtml(assessment.condition || "Visual review")}</h3><p><b>Visible evidence:</b> ${(assessment.visible_evidence || []).map(escapeHtml).join(" · ") || "No issue recorded"}</p><p><b>Possible causes:</b> ${causes}</p><p><b>Next steps:</b> ${nextSteps}</p><small>${escapeHtml(assessment.confidence_note || "Image-only assessment; check the plant directly.")}</small></div></article>`;
+      return `<article class="crop-snapshot-card"><details open><summary>${severity} · ${escapeHtml(formatDateTime(item.timestamp))} · ${escapeHtml(assessment.condition || "Visual review")}</summary><img id="crop-snapshot-image-${item.id}" alt="Saved crop snapshot"/><div><p><b>Visible evidence:</b> ${(assessment.visible_evidence || []).map(escapeHtml).join(" · ") || "No issue recorded"}</p><p><b>Possible causes:</b> ${causes}</p><p><b>Next steps:</b> ${nextSteps}</p><small>${escapeHtml(assessment.confidence_note || "Image-only assessment; check the plant directly.")}</small></div></details><button class="button button-quiet delete-crop-snapshot" data-snapshot-id="${item.id}" type="button">Delete response</button></article>`;
     }).join("");
 
     items.slice(0, 8).forEach(async (item) => {
@@ -740,6 +748,23 @@
       } catch (_) {
         // Leave the history card readable if a photo file is unavailable.
       }
+    });
+    list.querySelectorAll(".delete-crop-snapshot").forEach((button) => {
+      button.addEventListener("click", async () => {
+        if (!window.confirm("Delete this photo and its response?")) return;
+        button.disabled = true;
+        try {
+          await PGApi.deleteCropSnapshot(button.dataset.snapshotId);
+          state.cropImageUrls.forEach((url) => URL.revokeObjectURL(url));
+          state.cropImageUrls = [];
+          const refreshed = await PGApi.cropSnapshots(state.activeId);
+          renderCropSnapshots(refreshed.items || []);
+          toast("Photo response deleted.");
+        } catch (error) {
+          button.disabled = false;
+          toast(error.message || "Could not delete the photo response.", "error");
+        }
+      });
     });
   }
 
@@ -1100,8 +1125,12 @@
   async function refreshHardware() {
     if (!PGApi.connected() || state.page !== "watering") return;
     const data = await PGApi.hardware();
+    const previousAutoStatus = state.hardware?.auto_status;
     state.hardware = data.state || {};
     const hardwareState = state.hardware;
+    if (hardwareState.auto_status === "PUMP_MAY_NOT_BE_WORKING" && previousAutoStatus !== hardwareState.auto_status) {
+      toast("Moisture stayed dry after three hourly retries. Check the pump and water path.", "error", "Pump may not be working");
+    }
     const pumpIsReady =
       hardwareState.arduino_connected &&
       hardwareState.pump_connected === true &&
@@ -1118,8 +1147,19 @@
           ? "DISCONNECTED"
           : "UNKNOWN";
     getElement("#hw-mode").textContent = hardwareState.mode || "UNKNOWN";
-    getElement("#hw-pump-state").textContent = hardwareState.pump_status || "UNKNOWN";
+    const pumpState = hardwareState.pump_status || "UNKNOWN";
+    getElement("#hw-pump-state").textContent = pumpState === "MAX_RUNTIME_REACHED"
+      ? "PULSE COMPLETE"
+      : pumpState.replaceAll("_", " ");
     getElement("#hw-auto").textContent = hardwareState.auto_enabled ? "ON" : "OFF";
+    const autoStatus = hardwareState.auto_status || "UNKNOWN";
+    setText("#auto-retry-status", autoStatus === "PUMP_MAY_NOT_BE_WORKING"
+      ? "Moisture did not respond after three hourly retries. Check the pump, water supply, tubing, and probe."
+      : autoStatus === "RETRYING"
+        ? "Soil is still reading dry. Automatic watering retry started."
+        : autoStatus === "MOISTURE_RESPONDED"
+          ? "Moisture reading responded; hourly retry count reset."
+          : "If soil stays dry, automation checks hourly and retries up to three times.");
     getElement("#hw-moisture").textContent = formatValue(hardwareState.moisture_raw);
     getElement("#water-now").disabled = !pumpIsReady;
     getElement("#stop-pump").disabled = !hardwareState.arduino_connected;
@@ -2004,7 +2044,7 @@
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("./service-worker.js").catch(() => {});
   }
-  const pollingInterval = state.page === "monitoring" ? 20000 : 4000;
+  const pollingInterval = state.page === "monitoring" ? 5000 : 4000;
   setInterval(updateSaplocareReminder, 60000);
   state.pollTimer = setInterval(() => {
     if (PGApi.connected()) {

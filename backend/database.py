@@ -242,6 +242,17 @@ def get_crop_snapshots(plant_id, limit=50):
     return [dict(row) for row in rows]
 
 
+def delete_crop_snapshot(snapshot_id):
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute("SELECT image_path FROM crop_snapshots WHERE id=?", (snapshot_id,)).fetchone()
+        if not row:
+            return None
+        connection.execute("DELETE FROM crop_alerts WHERE snapshot_id=?", (snapshot_id,))
+        connection.execute("DELETE FROM crop_snapshots WHERE id=?", (snapshot_id,))
+        return row["image_path"]
+
+
 def get_crop_alert(alert_id):
     with get_connection() as connection:
         row = connection.execute("SELECT * FROM crop_alerts WHERE id=?",(alert_id,)).fetchone()
@@ -380,6 +391,7 @@ def initialize_hardware_tables():
             mode TEXT DEFAULT 'UNKNOWN',
             pump_status TEXT DEFAULT 'UNKNOWN',
             auto_enabled INTEGER NOT NULL DEFAULT 0,
+            auto_status TEXT DEFAULT 'UNKNOWN',
             moisture_raw INTEGER,
             buzzer_status TEXT DEFAULT 'UNKNOWN',
             last_seen TEXT,
@@ -396,6 +408,8 @@ def initialize_hardware_tables():
         columns = {row["name"] for row in connection.execute("PRAGMA table_info(hardware_state)").fetchall()}
         if "buzzer_status" not in columns:
             connection.execute("ALTER TABLE hardware_state ADD COLUMN buzzer_status TEXT DEFAULT 'UNKNOWN'")
+        if "auto_status" not in columns:
+            connection.execute("ALTER TABLE hardware_state ADD COLUMN auto_status TEXT DEFAULT 'UNKNOWN'")
         connection.execute("INSERT OR IGNORE INTO hardware_state (id) VALUES (1)")
 
 
@@ -403,6 +417,7 @@ def update_hardware_state(**fields):
     allowed = {
         "arduino_connected", "pump_connected", "mode", "pump_status",
         "auto_enabled",
+        "auto_status",
         "moisture_raw", "last_seen",
         "buzzer_status",
     }

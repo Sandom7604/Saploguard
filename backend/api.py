@@ -206,6 +206,7 @@ def _watering_prediction(plant_id, temperature=None, humidity=None):
         depletion = max(0.0, -slope)
         # Walk-forward validation: fit only earlier points, then predict each later point.
         validation_errors = []
+        persistence_errors = []
         validation_start = max(4, int(len(points) * 0.8))
         for index in range(validation_start, len(points)):
             history = points[max(0, index - 80):index]
@@ -218,7 +219,10 @@ def _watering_prediction(plant_id, temperature=None, humidity=None):
             hslope = sum((x - hxm) * (y - hym) for x, y in zip(hx, hy)) / hdenom if hdenom else 0
             predicted = hym + hslope * (points[index][0] / 3600 - hxm)
             validation_errors.append(abs(points[index][1] - predicted))
+            persistence_errors.append(abs(points[index][1] - history[-1][1]))
         mae = sum(validation_errors) / len(validation_errors) if validation_errors else None
+        persistence_mae = sum(persistence_errors) / len(persistence_errors) if persistence_errors else None
+        baseline_improvement = ((persistence_mae - mae) / persistence_mae * 100) if mae is not None and persistence_mae else None
         current = points[-1][1]
         hours = max(0.0, (current-base)/depletion) if depletion > 0 else None
         factor = 1.0 + min(0.25, max(0.0, depletion/20))
@@ -232,12 +236,12 @@ def _watering_prediction(plant_id, temperature=None, humidity=None):
                 "hours_to_threshold":None if hours is None else round(hours,1),
                 "suggested_threshold_percent":round(max(5,min(90,base)),1),
                 "applied_threshold_percent":round(base,1), "water_factor":round(factor,2),
-                "current_moisture_percent":round(points[-1][1],1), "mae_percent_points":None if mae is None else round(mae,2), "validation_samples":len(validation_errors), "temperature":temperature,
+                "current_moisture_percent":round(points[-1][1],1), "mae_percent_points":None if mae is None else round(mae,2), "persistence_mae_percent_points":None if persistence_mae is None else round(persistence_mae,2), "baseline_improvement_percent":None if baseline_improvement is None else round(baseline_improvement,1), "validation_samples":len(validation_errors), "temperature":temperature,
                 "bounded_temperature":clamped_temp, "temperature_out_of_range":bool(temperature is not None and ((tmin is not None and temperature<float(tmin)) or (tmax is not None and temperature>float(tmax)))), "humidity":humidity,
                 "message":"Estimate uses recent calibrated readings; watering remains subject to Arduino safeguards."}
     return {"status":"learning", "samples":len(points), "depletion_rate":None, "hours_to_threshold":None,
             "suggested_threshold_percent":round(max(5,min(90,base)),1), "applied_threshold_percent":round(base,1),
-            "water_factor":1.0, "current_moisture_percent":points[-1][1] if points else None, "mae_percent_points":None, "validation_samples":0,
+            "water_factor":1.0, "current_moisture_percent":points[-1][1] if points else None, "mae_percent_points":None, "persistence_mae_percent_points":None, "baseline_improvement_percent":None, "validation_samples":0,
             "bounded_temperature":clamped_temp,"temperature_out_of_range":bool(temperature is not None and ((tmin is not None and temperature<float(tmin)) or (tmax is not None and temperature>float(tmax)))),
             "temperature":temperature,"humidity":humidity,"message":"Collect at least four calibrated readings to estimate depletion."}
 
@@ -433,6 +437,7 @@ def overview(plant_id: int | None = None, temperature: float | None = None, humi
         "score": score,
         "care_events": db.get_care_events(plant_id, limit=10) if plant_id else [],
         "hardware_commands": db.get_recent_hardware_commands(8),
+        "watering_events": db.get_watering_events(plant_id, 8),
         "anomalies": overview_anomalies,
         "assessments": db.get_ai_assessments(plant_id, limit=6) if plant_id else [],
         "watering_prediction": watering_prediction(plant_id, temperature, humidity) if plant_id else None,
@@ -579,6 +584,17 @@ def crop_snapshot_image(snapshot_id: int):
     if image_path.parent != (ROOT / "data" / "crop_snapshots").resolve() or not image_path.is_file():
         raise HTTPException(404, "Snapshot image is unavailable.")
     return FileResponse(image_path)
+
+
+@app.delete("/api/crop-snapshots/{snapshot_id}")
+def delete_crop_snapshot(snapshot_id: int, _: bool = Depends(require_token)):
+    image_name = db.delete_crop_snapshot(snapshot_id)
+    if not image_name:
+        raise HTTPException(404, "Snapshot not found.")
+    image_path = Path(image_name).resolve()
+    if image_path.parent == (ROOT / "data" / "crop_snapshots").resolve():
+        image_path.unlink(missing_ok=True)
+    return {"deleted": True, "id": snapshot_id}
 
 
 @app.get("/api/crop-alerts")

@@ -131,21 +131,25 @@ def process_hardware_message(message):
         )
         if pump_status in {
             "ON", "AUTO_ON", "FIRE_AUTO_ON", "OFF", "STOP_COMMAND_RECEIVED",
-            "MAX_RUNTIME_REACHED", "FIRE_CLEARED", "NOT_CONNECTED",
+            "PULSE_COMPLETE", "MAX_RUNTIME_REACHED", "FIRE_CLEARED", "NOT_CONNECTED",
             "DISABLED_IN_COLLECTION_MODE", "BUSY", "COOLDOWN", "INVALID_DURATION",
         }:
             save_watering_event(
                 pump_status,
                 message.get("duration_ms", 0),
-                safeguard_result=pump_status if pump_status not in {"ON", "AUTO_ON", "FIRE_AUTO_ON", "OFF"} else "",
+                safeguard_result=pump_status if pump_status not in {"ON", "AUTO_ON", "FIRE_AUTO_ON", "OFF", "PULSE_COMPLETE"} else "",
             )
 
     elif kind == "auto":
+        auto_status = message.get("status", "UNKNOWN")
         update_hardware_state(
             arduino_connected=True,
             auto_enabled=message.get("enabled") is True,
+            auto_status=auto_status,
             last_seen=now
         )
+        if auto_status == "PUMP_MAY_NOT_BE_WORKING":
+            db.log_care_event(db.get_active_plant_id(), "Pump may not be working", "Moisture did not respond after three hourly watering retries. Check the pump, tubing, reservoir, and probe.")
 
     elif kind == "buzzer":
         update_hardware_state(

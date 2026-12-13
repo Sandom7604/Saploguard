@@ -205,6 +205,10 @@ const PGApi = (() => {
       return send(`/api/crop-snapshots?plant_id=${plantId}&limit=24`);
     },
 
+    deleteCropSnapshot(snapshotId) {
+      return send(`/api/crop-snapshots/${snapshotId}`, { method: "DELETE" }, true);
+    },
+
     cropAlerts(plantId) {
       return send(`/api/crop-alerts?plant_id=${plantId}&active_only=true`);
     },

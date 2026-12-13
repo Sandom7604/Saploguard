@@ -18,8 +18,8 @@ const byte RELAY_OFF = HIGH;
 
 // ---------------- SAFETY LIMITS ----------------
 const unsigned long MAX_PUMP_RUNTIME_MS = 3000UL;
-const unsigned long MANUAL_PULSE_MS = 2000UL;
 const unsigned long AUTO_PULSE_MS = 3000UL;
+const unsigned long AUTO_RETRY_INTERVAL_MS = 3600000UL;
 const unsigned long MIN_PUMP_COOLDOWN_MS = 0UL;
 const unsigned int MOISTURE_HYSTERESIS = 20;
 // This catches the user's observed near-air reading (~1000), but is only a
@@ -34,8 +34,12 @@ OperatingMode currentMode = DATA_COLLECTION;
 bool pumpRunning = false;
 bool autoWateringEnabled = false;
 bool autoArmed = true;
+bool awaitingWaterResponse = false;
+unsigned long lastAutoWaterTime = 0;
+byte autoRetryCount = 0;
 int autoDryThreshold = -1;
 unsigned long pumpStartTime = 0;
+unsigned long currentPumpDurationMs = 0;
 unsigned long lastPumpStopTime = 0;
 bool hasWatered = false;
 
@@ -117,6 +121,7 @@ void startPump(unsigned long durationMs, bool automatic) {
   }
   digitalWrite(RELAY_PIN, RELAY_ON);
   pumpStartTime = millis();
+  currentPumpDurationMs = durationMs;
   pumpRunning = true;
   printPumpStatus(automatic ? "AUTO_ON" : "ON", durationMs);
 }
@@ -127,6 +132,7 @@ void startFirePumpPulse() {
   if (!PUMP_CONNECTED || pumpRunning) return;
   digitalWrite(RELAY_PIN, RELAY_ON);
   pumpStartTime = millis();
+  currentPumpDurationMs = MAX_PUMP_RUNTIME_MS;
   pumpRunning = true;
   printPumpStatus("FIRE_AUTO_ON", MAX_PUMP_RUNTIME_MS);
 }
@@ -135,6 +141,8 @@ void setMode(const char *requestedMode) {
   if (strcmp(requestedMode, "COLLECTION") == 0) {
     autoWateringEnabled = false;
     autoDryThreshold = -1;
+    awaitingWaterResponse = false;
+    autoRetryCount = 0;
     stopPump();
     currentMode = DATA_COLLECTION;
     printAutoStatus("DISABLED");
@@ -163,6 +171,7 @@ void processCommand(char *command) {
   if (strcmp(command, "STOP") == 0) {
     autoWateringEnabled = false;
     autoDryThreshold = -1;
+    awaitingWaterResponse = false;
     stopPump("STOP_COMMAND_RECEIVED");
     printAutoStatus("DISABLED");
     return;
@@ -180,6 +189,8 @@ void processCommand(char *command) {
   if (strcmp(command, "AUTO:OFF") == 0) {
     autoWateringEnabled = false;
     autoDryThreshold = -1;
+    awaitingWaterResponse = false;
+    autoRetryCount = 0;
     printAutoStatus("DISABLED");
     return;
   }
@@ -199,6 +210,8 @@ void processCommand(char *command) {
     autoDryThreshold = threshold;
     autoWateringEnabled = true;
     autoArmed = true;
+    awaitingWaterResponse = false;
+    autoRetryCount = 0;
     printAutoStatus("ENABLED");
     return;
   }
@@ -290,9 +303,15 @@ void loop() {
   digitalWrite(BUZZER_PIN, (fireBuzzerActive || cropBuzzerActive) && beepWindow ? HIGH : LOW);
 
   // Hardware-side timeout
-  if (pumpRunning && (unsigned long)(millis() - pumpStartTime) >= MAX_PUMP_RUNTIME_MS) {
-    stopPump("MAX_RUNTIME_REACHED");
-    if (fireConfirmed) lastFirePumpStopTime = millis();
+  if (pumpRunning) {
+    unsigned long elapsed = (unsigned long)(millis() - pumpStartTime);
+    if (elapsed >= currentPumpDurationMs) {
+      stopPump("PULSE_COMPLETE");
+      if (fireConfirmed) lastFirePumpStopTime = millis();
+    } else if (elapsed >= MAX_PUMP_RUNTIME_MS) {
+      stopPump("MAX_RUNTIME_REACHED");
+      if (fireConfirmed) lastFirePumpStopTime = millis();
+    }
   }
 
   static unsigned long lastSensorRead = 0;
@@ -307,11 +326,39 @@ void loop() {
       if (moistureValue >= MOISTURE_OPEN_PROBE_GUARD) {
         autoArmed = false;
         printAutoStatus("SENSOR_READING_IMPLAUSIBLE");
+      // Higher raw ADC means drier soil on this probe. A lower reading past
+      // the hysteresis margin confirms that the previous pulse reached soil.
+      } else if (awaitingWaterResponse && moistureValue < autoDryThreshold - (int)MOISTURE_HYSTERESIS) {
+        awaitingWaterResponse = false;
+        autoRetryCount = 0;
+        autoArmed = true;
+        printAutoStatus("MOISTURE_RESPONDED");
+      } else if (awaitingWaterResponse &&
+                 moistureValue >= autoDryThreshold - (int)MOISTURE_HYSTERESIS &&
+                 (unsigned long)(millis() - lastAutoWaterTime) >= AUTO_RETRY_INTERVAL_MS) {
+        if (autoRetryCount < 3 && !pumpRunning) {
+          startPump(AUTO_PULSE_MS, true);
+          if (pumpRunning) {
+            autoRetryCount++;
+            lastAutoWaterTime = millis();
+            printAutoStatus("RETRYING");
+          }
+        } else if (autoRetryCount >= 3) {
+          autoWateringEnabled = false;
+          autoDryThreshold = -1;
+          awaitingWaterResponse = false;
+          printAutoStatus("PUMP_MAY_NOT_BE_WORKING");
+        }
       } else if (moistureValue < autoDryThreshold - (int)MOISTURE_HYSTERESIS) {
         autoArmed = true;
       } else if (moistureValue >= autoDryThreshold && autoArmed && !pumpRunning) {
-        autoArmed = false;
         startPump(AUTO_PULSE_MS, true);
+        if (pumpRunning) {
+          autoArmed = false;
+          awaitingWaterResponse = true;
+          lastAutoWaterTime = millis();
+          autoRetryCount = 0;
+        }
       }
     }
 
