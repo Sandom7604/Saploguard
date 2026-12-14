@@ -38,6 +38,7 @@
     phytocareHistory: [],
     saplocareDueTime: null,
     wateringPrediction: null,
+    autoThresholdManuallyEdited: false,
     activeProfileSyncedId: null,
     cropCameraStream: null,
     cropCaptureTimer: null,
@@ -229,6 +230,19 @@
           100,
       ),
     );
+  }
+  function moisturePercentToRawAdc(percent, profile) {
+    if (
+      percent == null ||
+      !Number.isFinite(Number(percent)) ||
+      !profile ||
+      profile.moisture_min == null ||
+      profile.moisture_max == null ||
+      Number(profile.moisture_max) <= Number(profile.moisture_min)
+    ) return null;
+    const wet = Number(profile.moisture_min);
+    const dry = Number(profile.moisture_max);
+    return Math.round(dry - (Number(percent) / 100) * (dry - wet));
   }
   function calculatePercentageChange(currentValue, previousValue) {
     if (currentValue == null || previousValue == null) return "—";
@@ -473,6 +487,20 @@
     }
     setText("#watering-ml-temperature", temperatureRange);
     setText("#watering-ml-targets", moistureTargets);
+    const adcInput = getElement("#auto-threshold");
+    const adcNote = getElement("#auto-threshold-note");
+    if (adcInput && plant && !state.autoThresholdManuallyEdited) {
+      const profileThreshold = prediction.applied_threshold_percent ?? plant.watering_threshold_percent;
+      const targetAdc = moisturePercentToRawAdc(profileThreshold ?? prediction.suggested_threshold_percent, plant);
+      if (targetAdc != null) {
+        adcInput.value = String(targetAdc);
+        if (adcNote) adcNote.textContent = state.hardware?.auto_enabled
+          ? `Profile target is ${profileThreshold ?? prediction.suggested_threshold_percent}% (ADC ${targetAdc}). Auto-watering is already on; disable and re-enable it to send this threshold to the Arduino.`
+          : `Profile target ${profileThreshold ?? prediction.suggested_threshold_percent}% converts to raw ADC ${targetAdc}. Confirm calibration, then enable auto-watering to send it to the Arduino.`;
+      } else if (adcNote) {
+        adcNote.textContent = "Set wet and dry moisture ADC calibration in the plant profile to convert the model’s percentage into an Arduino threshold.";
+      }
+    }
   }
   function renderChanges() {
     if (!getElement("#overview-change-moisture")) return;
@@ -1655,6 +1683,7 @@
   });
   getElement("#active-plant")?.addEventListener("change", async (e) => {
     state.activeId = e.target.value;
+    state.autoThresholdManuallyEdited = false;
     localStorage.setItem("pg_active_plant", state.activeId);
     const scanButton = getElement("#run-scan");
     if (scanButton) scanButton.disabled = !(getElement("#scan-photo")?.files[0] && state.activeId);
@@ -1793,8 +1822,26 @@
 
     try {
       const decision = threshold == null ? "ML suggestion accepted" : "Manual threshold override";
-      await PGApi.applyWateringPrediction(state.activeId, threshold, decision);
-      toast("Suggested threshold saved. Firmware safeguards still control watering.");
+      const appliedPercent = threshold ?? state.wateringPrediction.suggested_threshold_percent;
+      await PGApi.applyWateringPrediction(state.activeId, appliedPercent, decision);
+      state.autoThresholdManuallyEdited = false;
+      const profile = getActivePlant();
+      const rawAdc = moisturePercentToRawAdc(appliedPercent, profile);
+      const adcInput = getElement("#auto-threshold");
+      const adcNote = getElement("#auto-threshold-note");
+      if (rawAdc != null && adcInput) {
+        adcInput.value = String(rawAdc);
+        if (adcNote) adcNote.textContent = state.hardware?.auto_enabled
+          ? `Saved ${appliedPercent}% (ADC ${rawAdc}). Auto-watering is already on; disable and re-enable it to send the new threshold.`
+          : `Saved ${appliedPercent}%. Converted to ADC ${rawAdc}; confirm calibration and enable auto-watering to send it.`;
+      } else if (adcNote) {
+        adcNote.textContent = "Threshold saved. Set wet and dry ADC calibration in the plant profile before enabling auto-watering.";
+      }
+      toast(rawAdc == null
+        ? "Threshold saved to the profile. Add wet/dry ADC calibration to use it for auto-watering."
+        : state.hardware?.auto_enabled
+          ? "Threshold saved. Disable and re-enable auto-watering to send it to the Arduino."
+          : "Threshold saved and converted. Confirm calibration, then enable auto-watering to send it to the Arduino.");
       await refreshAll();
     } catch (error) {
       toast(error.message, "error");
@@ -1946,9 +1993,11 @@
       doCommand("water");
   });
   getElement("#stop-pump")?.addEventListener("click", () => doCommand("stop"));
-  getElement("#auto-threshold")?.addEventListener("input", () =>
-    refreshHardware().catch(() => {}),
-  );
+  getElement("#auto-threshold")?.addEventListener("input", () => {
+    state.autoThresholdManuallyEdited = true;
+    setText("#auto-threshold-note", "Using your manually entered raw ADC threshold. Confirm it was calibrated for this probe and pot.");
+    refreshHardware().catch(() => {});
+  });
   getElement("#auto-confirm")?.addEventListener("change", () =>
     refreshHardware().catch(() => {}),
   );
