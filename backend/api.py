@@ -171,6 +171,16 @@ def _moisture_percent(raw, profile):
     return max(0.0, min(100.0, (float(dry) - float(raw)) / (float(dry) - float(wet)) * 100))
 
 
+def _moisture_percent_to_adc(percent, profile):
+    wet, dry = profile.get("moisture_min"), profile.get("moisture_max")
+    if wet is None or dry is None or float(dry) <= float(wet):
+        raise HTTPException(422, "Set valid wet and dry moisture ADC calibration in the plant profile first.")
+    threshold = round(float(dry) - (float(percent) / 100.0) * (float(dry) - float(wet)))
+    if not 1 <= threshold <= 989:
+        raise HTTPException(422, "The calibrated ADC threshold must be between 1 and 989. Check the plant profile calibration values.")
+    return threshold
+
+
 def _watering_prediction(plant_id, temperature=None, humidity=None):
     profile = _profile(plant_id)
     rows = db.get_all_readings(limit=2000,plant_id=plant_id)
@@ -316,6 +326,7 @@ def apply_watering_prediction(plant_id: int, payload: WateringApplyInput, _: boo
     threshold = payload.threshold_percent if payload.threshold_percent is not None else prediction["suggested_threshold_percent"]
     if not 5 <= threshold <= 90:
         raise HTTPException(422, "Moisture threshold must be between 5% and 90%.")
+    threshold_adc = _moisture_percent_to_adc(threshold, profile)
     with db.get_connection() as connection:
         connection.execute("UPDATE plant_profiles SET watering_threshold_percent=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (threshold,plant_id))
         connection.execute("""INSERT INTO ml_watering_logs (plant_id,reading_timestamp,depletion_rate,hours_to_threshold,temperature,humidity,
@@ -323,7 +334,7 @@ def apply_watering_prediction(plant_id: int, payload: WateringApplyInput, _: boo
             (plant_id,_readings(plant_id).get("timestamp"),prediction["depletion_rate"],prediction["hours_to_threshold"],prediction["temperature"],prediction["humidity"],
              prediction["suggested_threshold_percent"],threshold,prediction["water_factor"],payload.decision[:80]))
     db.log_care_event(plant_id,"Watering threshold updated",f"{payload.decision}: {threshold:.1f}% threshold; depletion {prediction['depletion_rate']}%/hour; water factor {prediction['water_factor']}.")
-    return {"ok":True,"applied_threshold_percent":threshold,"prediction":prediction,
+    return {"ok":True,"applied_threshold_percent":threshold,"threshold_adc":threshold_adc,"prediction":prediction,
             "note":"Threshold saved. Firmware safety controls remain authoritative; this does not start the pump."}
 
 
