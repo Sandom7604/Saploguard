@@ -17,7 +17,24 @@
     incidentReplay: null,
     pollTimer: null,
     busy: false,
+    refreshing: false,
     lastTableSignature: "",
+    monitorLoadedPlantId: null,
+    monitorHistoryReady: false,
+    monitorHistoryLoading: false,
+    monitorHistoryRetryAt: 0,
+    monitorLastReadingId: 0,
+    monitorLastReplayAt: 0,
+    monitorLastPredictionAt: 0,
+    monitorLastCropWatchAt: 0,
+    monitorReplayLoading: false,
+    monitorPredictionLoading: false,
+    monitorCropWatchLoading: false,
+    overviewLastSummaryAt: 0,
+    overviewSummaryLoading: false,
+    overviewSummaryPlantId: null,
+    monitorDetailsSignature: "",
+    monitorChartSignature: "",
     phytocareHistory: [],
     saplocareDueTime: null,
     wateringPrediction: null,
@@ -491,13 +508,18 @@
   function renderMonitorDetails() {
     if (state.page !== "monitoring") return;
     const readings = getFilteredReadings();
+    const signature = `${state.activeId}:${state.hardware?.arduino_connected}:${getElement("#monitor-period")?.value || "24h"}:${readings.length}:${readings.at(-1)?.id || ""}`;
+    if (signature === state.monitorDetailsSignature) return;
+    state.monitorDetailsSignature = signature;
     const current = readings.length ? readings[readings.length - 1] : state.latest || {};
     const previous = readings.length > 1 ? readings[readings.length - 2] : null;
     const profile = getActivePlant();
     const getRangeText = (minimum, maximum) => minimum == null || maximum == null ? "Not set" : `${minimum} – ${maximum} ADC`;
     const getMinimumMaximum = (key) => {
       const values = readings.map((reading) => Number(reading[key])).filter(Number.isFinite);
-      return values.length ? `${Math.min(...values)} / ${Math.max(...values)}` : "— / —";
+      return values.length
+        ? `${values.reduce((minimum, value) => Math.min(minimum, value), Infinity)} / ${values.reduce((maximum, value) => Math.max(maximum, value), -Infinity)}`
+        : "— / —";
     };
     getElement("#monitor-moisture").textContent = formatValue(current.moisture);
     getElement("#monitor-moisture-pct").textContent = calibratedMoisture(current.moisture, profile) == null ? "Uncalibrated ADC" : `${calibratedMoisture(current.moisture, profile).toFixed(1)}% calibrated`;
@@ -511,13 +533,24 @@
     getElement("#monitor-light-minmax").textContent = getMinimumMaximum("light");
     getElement("#monitor-light-range").textContent = getRangeText(profile?.light_min, profile?.light_max);
     getElement("#monitor-light-sensor-state").textContent = state.hardware?.arduino_connected && current.light != null ? "Reporting" : "No live data";
-    getElement("#csv-record-count").textContent = `${state.readings.length} recorded sensor samples`;
+    const shownCount = Math.min(state.readings.length, 200);
+    getElement("#csv-record-count").textContent = state.readings.length > shownCount
+      ? `Showing ${shownCount} latest of ${state.readings.length} readings`
+      : `${state.readings.length} recorded sensor samples`;
   }
 
   function drawCharts() {
     if (!window.Chart || state.page !== "monitoring") return;
     const readings = getFilteredReadings();
-    const labels = readings.map((reading) => {
+    const signature = `${state.activeId}:${getElement("#monitor-period")?.value || "24h"}:${readings.length}:${readings.at(-1)?.id || ""}`;
+    if (signature === state.monitorChartSignature) return;
+    state.monitorChartSignature = signature;
+    const stride = Math.max(1, Math.ceil(readings.length / 1200));
+    const sampledReadings = stride > 1 ? readings.filter((_, index) => index % stride === 0) : readings;
+    const chartReadings = stride > 1 && sampledReadings.at(-1)?.id !== readings.at(-1)?.id
+      ? [...sampledReadings, readings.at(-1)]
+      : sampledReadings;
+    const labels = chartReadings.map((reading) => {
       const readingTime = parseDateTime(reading.timestamp);
       return Number.isNaN(readingTime.getTime()) ? "" : readingTime.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
     });
@@ -543,7 +576,7 @@
         labels,
         datasets: [{
           label: details.label,
-          data: readings.map((reading) => reading[details.field]),
+          data: chartReadings.map((reading) => reading[details.field]),
           borderColor: details.border,
           backgroundColor: "transparent",
           pointRadius: 0,
@@ -688,10 +721,10 @@
   }
   function renderReadingsTable() {
     if (state.page !== "monitoring") return;
-    const signature = `${state.readings.length}:${state.readings[state.readings.length - 1]?.timestamp || ""}`;
+    const signature = `${state.activeId}:${state.readings.length}:${state.readings.at(-1)?.id || ""}`;
     if (signature === state.lastTableSignature) return;
     state.lastTableSignature = signature;
-    const rows = state.readings;
+    const rows = state.readings.slice(-200);
     getElement("#readings-table").innerHTML = rows.length
       ? rows.slice().reverse().map((reading) => {
           const recordedAt = escapeHtml(formatDateTime(reading.timestamp));
@@ -900,6 +933,8 @@
 
   async function refreshCropWatch() {
     if (!state.activeId || !PGApi.connected()) return;
+    if (state.monitorCropWatchLoading) return;
+    state.monitorCropWatchLoading = true;
     try {
       const [snapshots, alerts] = await Promise.all([
         PGApi.cropSnapshots(state.activeId),
@@ -908,9 +943,87 @@
       renderCropSnapshots(snapshots.items || []);
       const alert = (alerts.items || [])[0] || null;
       renderCropAlertBanner(alert);
+      state.monitorLastCropWatchAt = Date.now();
     } catch (error) {
       setText("#camera-state", "Local history unavailable");
+    } finally {
+      state.monitorCropWatchLoading = false;
     }
+  }
+
+  async function loadMonitorHistory(plantId) {
+    const plantKey = String(plantId || "");
+    if (state.monitorHistoryLoading || state.monitorHistoryReady || Date.now() < state.monitorHistoryRetryAt) return;
+    state.monitorHistoryLoading = true;
+    try {
+      const history = await PGApi.readings(10000, plantId);
+      if (state.page !== "monitoring" || String(state.activeId || "") !== plantKey) return;
+      const byId = new Map([...history.items || [], ...state.readings].map((reading) => [reading.id, reading]));
+      state.readings = [...byId.values()].sort((first, second) => first.id - second.id).slice(-10000);
+      state.monitorLastReadingId = state.readings.reduce((lastId, reading) => Math.max(lastId, Number(reading.id) || 0), state.monitorLastReadingId);
+      state.monitorHistoryReady = state.readings.length > 0;
+      if (!state.monitorHistoryReady) state.monitorHistoryRetryAt = Date.now() + 10000;
+      state.latest = state.readings.at(-1) || state.latest;
+      state.lastTableSignature = "";
+      state.monitorDetailsSignature = "";
+      state.monitorChartSignature = "";
+      renderMonitorDetails();
+      drawCharts();
+      renderReadingsTable();
+    } catch (_) {
+      state.monitorHistoryRetryAt = Date.now() + 60000;
+    } finally {
+      state.monitorHistoryLoading = false;
+    }
+  }
+
+  function refreshMonitoringExtras(plantId) {
+    const plantKey = String(plantId || "");
+    if (Date.now() - state.monitorLastReplayAt >= 30000 && !state.monitorReplayLoading) {
+      state.monitorLastReplayAt = Date.now();
+      state.monitorReplayLoading = true;
+      PGApi.incidentReplay(plantId || null, 500).then((replay) => {
+        if (state.page === "monitoring" && String(state.activeId || "") === plantKey) {
+          state.incidentReplay = replay;
+          renderIncidentReplay();
+        }
+      }).catch(() => {}).finally(() => { state.monitorReplayLoading = false; });
+    }
+    refreshPredictionIfDue(plantId);
+    if (Date.now() - state.monitorLastCropWatchAt >= 60000) refreshCropWatch();
+  }
+
+  function refreshPredictionIfDue(plantId) {
+    const plantKey = String(plantId || "");
+    if (!plantId || Date.now() - state.monitorLastPredictionAt < 60000 || state.monitorPredictionLoading) return;
+    state.monitorLastPredictionAt = Date.now();
+    state.monitorPredictionLoading = true;
+    PGApi.wateringPrediction(plantId, state.weather).then((prediction) => {
+      if (["monitoring", "watering"].includes(state.page) && String(state.activeId) === plantKey) {
+        state.wateringPrediction = prediction;
+        renderWateringPrediction();
+      }
+    }).catch(() => {}).finally(() => { state.monitorPredictionLoading = false; });
+  }
+
+  function refreshOverviewDetails(plantId) {
+    const plantKey = String(plantId || "");
+    if (state.overviewSummaryLoading || (state.overviewSummaryPlantId === plantKey && Date.now() - state.overviewLastSummaryAt < 30000)) return;
+    state.overviewSummaryPlantId = plantKey;
+    state.overviewLastSummaryAt = Date.now();
+    state.overviewSummaryLoading = true;
+    PGApi.overview(plantId || null, state.weather).then((data) => {
+      if (state.page !== "overview" || String(state.activeId || "") !== plantKey) return;
+      state.overviewData = data;
+      renderOverview({ ...data, latest: state.latest, hardware: state.hardware, score: null });
+      if (plantId) {
+        PGApi.careEvents(plantId).then((activity) => {
+          if (state.page === "overview" && String(state.activeId) === plantKey) renderRecentActivity(activity.items || []);
+        }).catch(() => {});
+      } else {
+        renderRecentActivity([]);
+      }
+    }).catch(() => {}).finally(() => { state.overviewSummaryLoading = false; });
   }
 
   function updateCropScheduleLabel() {
@@ -1078,15 +1191,29 @@
       showCachedDashboard();
       return;
     }
+    if (state.refreshing) return;
+    state.refreshing = true;
     try {
       const needsReadings = ["overview", "monitoring", "fire"].includes(state.page);
-      const readingLimit = state.page === "monitoring" ? 10000 : 300;
       const [status, profiles] = await Promise.all([PGApi.status(), PGApi.profiles()]);
       state.hardware = status.hardware || {};
       const previousPlantId = state.activeId;
       state.profiles = profiles.items || [];
       populateProfiles();
       if (previousPlantId !== state.activeId) localStorage.setItem("pg_active_plant", state.activeId);
+      const plantChanged = previousPlantId !== state.activeId;
+      if (plantChanged) {
+        state.monitorLoadedPlantId = null;
+        state.monitorHistoryReady = false;
+        state.monitorHistoryRetryAt = 0;
+        state.monitorLastReadingId = 0;
+        state.monitorLastReplayAt = 0;
+        state.monitorLastPredictionAt = 0;
+        state.monitorLastCropWatchAt = 0;
+        state.monitorDetailsSignature = "";
+        state.monitorChartSignature = "";
+        state.lastTableSignature = "";
+      }
       if (state.activeProfileSyncedId !== state.activeId && PGApi.authorized()) {
         try {
           await PGApi.setActiveProfile(state.activeId);
@@ -1095,35 +1222,34 @@
           state.activeProfileSyncedId = null;
         }
       }
-      const [readings, replay] = await Promise.all([
+      const monitorNeedsInitial = state.page === "monitoring" && state.monitorLoadedPlantId !== state.activeId;
+      const readingLimit = state.page === "monitoring" ? 300 : state.page === "overview" ? 1 : 300;
+      const afterId = state.page === "monitoring" && !monitorNeedsInitial ? state.monitorLastReadingId : 0;
+      const readings = await (
         needsReadings
-          ? PGApi.readings(readingLimit, state.activeId)
+          ? PGApi.readings(readingLimit, state.activeId, afterId)
           : state.activeId
             ? PGApi.readings(1, state.activeId)
-            : Promise.resolve({ items: [] }),
-        state.page === "monitoring"
-          ? PGApi.incidentReplay(state.activeId || null, 500).catch(() => null)
-          : Promise.resolve(null),
-      ]);
-      state.latest = readings.items?.at(-1) || (state.activeId ? {} : status.latest) || {};
-      state.readings = readings.items || [];
-      state.incidentReplay = replay;
+            : Promise.resolve({ items: [] })
+      );
+      const newReadings = readings.items || [];
+      if (state.page === "monitoring") {
+        if (monitorNeedsInitial) state.readings = newReadings;
+        else if (newReadings.length) state.readings = [...state.readings, ...newReadings].slice(-10000);
+        state.monitorLoadedPlantId = state.activeId;
+        state.monitorLastReadingId = state.readings.reduce((lastId, reading) => Math.max(lastId, Number(reading.id) || 0), state.monitorLastReadingId);
+      } else {
+        state.readings = newReadings;
+      }
+      state.latest = state.readings.at(-1) || (state.activeId ? {} : status.latest) || {};
 
       if (state.page === "overview") {
-        state.overviewData = await PGApi.overview(state.activeId || null, state.weather);
-        renderOverview(state.overviewData);
-        if (state.activeId) {
-          const activity = await PGApi.careEvents(state.activeId).catch(() => null);
-          if (activity) renderRecentActivity(activity.items || []);
-        } else {
-          renderRecentActivity([]);
-        }
+        renderOverview({ ...(state.overviewData || {}), latest: state.latest, hardware: state.hardware, score: null });
+        if (state.activeId) refreshOverviewDetails(state.activeId);
+        else renderRecentActivity([]);
       }
       if (["overview", "monitoring"].includes(state.page)) renderMetrics();
-      if (["monitoring", "watering"].includes(state.page) && state.activeId) {
-        state.wateringPrediction = await PGApi.wateringPrediction(state.activeId, state.weather).catch(() => null);
-        renderWateringPrediction();
-      }
+      if (state.page === "watering") refreshPredictionIfDue(state.activeId);
       if (state.page === "settings") {
         state.architectureMetrics = await PGApi.architectureMetrics(state.activeId).catch(() => null);
         renderArchitectureMetrics();
@@ -1133,13 +1259,14 @@
         drawCharts();
         renderReadingsTable();
         renderIncidentReplay();
-        await refreshCropWatch();
+        if (!state.monitorHistoryReady) loadMonitorHistory(state.activeId);
+        refreshMonitoringExtras(state.activeId);
       }
       if (state.page === "fire") renderFireStatus();
       setStatus(true, state.hardware.arduino_connected ? "Arduino logger online" : "API connected · logger offline");
       localStorage.setItem("pg_cached_dashboard", JSON.stringify({
         latest: state.latest,
-        readings: state.readings,
+        readings: state.readings.slice(-300),
         hardware: state.hardware,
         profiles: state.profiles,
         incidentReplay: state.incidentReplay,
@@ -1150,6 +1277,8 @@
       showCachedDashboard(error.message);
       const connectionResult = getElement("#connection-result");
       if (connectionResult && /401|403/.test(error.message)) connectionResult.className = "connection-result error";
+    } finally {
+      state.refreshing = false;
     }
   }
 

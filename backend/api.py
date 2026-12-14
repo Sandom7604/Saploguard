@@ -270,11 +270,11 @@ def status():
 
 
 @app.get("/api/readings")
-def readings(limit: int = 300, plant_id: int | None = None):
+def readings(limit: int = 300, plant_id: int | None = None, after_id: int = 0):
     limit = max(1, min(limit, 10000))
     if plant_id is not None: _profile(plant_id)
-    rows = db.get_latest_readings(limit,plant_id=plant_id)
-    items = [{"id": r[0], "timestamp": r[1], "moisture": r[2], "light": r[3], "ir": r[4]} for r in reversed(rows)]
+    rows = db.get_readings_after(after_id, limit, plant_id) if after_id > 0 else db.get_latest_readings(limit,plant_id=plant_id)
+    items = [{"id": r[0], "timestamp": r[1], "moisture": r[2], "light": r[3], "ir": r[4]} for r in (rows if after_id > 0 else reversed(rows))]
     return {"items": items, "count": len(items)}
 
 

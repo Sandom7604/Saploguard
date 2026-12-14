@@ -120,9 +120,10 @@ const PGApi = (() => {
       return send("/api/status");
     },
 
-    readings(limit = 300, plantId) {
+    readings(limit = 300, plantId, afterId = 0) {
       const query = new URLSearchParams({ limit });
       if (plantId) query.set("plant_id", plantId);
+      if (afterId > 0) query.set("after_id", afterId);
       return send(`/api/readings?${query}`);
     },
 

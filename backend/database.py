@@ -66,6 +66,7 @@ def initialize_database():
         reading_columns={row[1] for row in connection.execute("PRAGMA table_info(sensor_readings)")}
         if "plant_id" not in reading_columns:
             connection.execute("ALTER TABLE sensor_readings ADD COLUMN plant_id INTEGER")
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_sensor_readings_plant_id_id ON sensor_readings(plant_id,id)")
         connection.execute("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT)")
         connection.execute("""CREATE TABLE IF NOT EXISTS ml_watering_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT, plant_id INTEGER, timestamp TEXT DEFAULT CURRENT_TIMESTAMP, reading_timestamp TEXT,
@@ -124,9 +125,24 @@ def save_reading(moisture=None, light=None, ir=None, timestamp=None, plant_id=No
 def get_latest_readings(limit=50, plant_id=None):
     with get_connection() as connection:
         if plant_id is None:
-            rows = connection.execute("SELECT * FROM sensor_readings ORDER BY datetime(timestamp) DESC, id DESC LIMIT ?", (limit,)).fetchall()
+            rows = connection.execute("SELECT * FROM sensor_readings ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         else:
-            rows = connection.execute("SELECT * FROM sensor_readings WHERE plant_id=? ORDER BY datetime(timestamp) DESC, id DESC LIMIT ?", (plant_id,limit)).fetchall()
+            rows = connection.execute("SELECT * FROM sensor_readings WHERE plant_id=? ORDER BY id DESC LIMIT ?", (plant_id,limit)).fetchall()
+    return [tuple(row) for row in rows]
+
+
+def get_readings_after(after_id, limit=500, plant_id=None):
+    with get_connection() as connection:
+        if plant_id is None:
+            rows = connection.execute(
+                "SELECT * FROM sensor_readings WHERE id>? ORDER BY id ASC LIMIT ?",
+                (after_id, limit),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                "SELECT * FROM sensor_readings WHERE plant_id=? AND id>? ORDER BY id ASC LIMIT ?",
+                (plant_id, after_id, limit),
+            ).fetchall()
     return [tuple(row) for row in rows]
 
 
