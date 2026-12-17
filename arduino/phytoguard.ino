@@ -52,8 +52,11 @@ bool fireConfirmed = false;
 bool fireBuzzerSilenced = false;
 bool visualMajorBuzzerEnabled = false;
 unsigned long visualBuzzerStartedAt = 0;
+bool pumpFaultBuzzerEnabled = false;
+unsigned long pumpFaultBuzzerStartedAt = 0;
 const unsigned long FIRE_BUZZER_MAX_MS = 120000UL;
 const unsigned long VISUAL_BUZZER_MAX_MS = 60000UL;
+const unsigned long PUMP_FAULT_BUZZER_MAX_MS = 60000UL;
 const unsigned long BUZZER_CYCLE_MS = 1000UL;
 const unsigned long BUZZER_ON_MS = 250UL;
 
@@ -164,6 +167,7 @@ void processCommand(char *command) {
   }
   if (strcmp(command, "BUZZER:SILENCE") == 0) {
     visualMajorBuzzerEnabled = false;
+    pumpFaultBuzzerEnabled = false;
     fireBuzzerSilenced = true;
     Serial.println("{\"type\":\"buzzer\",\"status\":\"ACKNOWLEDGED\"}");
     return;
@@ -209,6 +213,7 @@ void processCommand(char *command) {
     }
     autoDryThreshold = threshold;
     autoWateringEnabled = true;
+    pumpFaultBuzzerEnabled = false;
     autoArmed = true;
     awaitingWaterResponse = false;
     autoRetryCount = 0;
@@ -298,9 +303,15 @@ void loop() {
     cropBuzzerActive = false;
     Serial.println("{\"type\":\"buzzer\",\"status\":\"MAJOR_TIMEOUT\"}");
   }
+  bool pumpFaultBuzzerActive = pumpFaultBuzzerEnabled;
+  if (pumpFaultBuzzerActive && (unsigned long)(millis() - pumpFaultBuzzerStartedAt) >= PUMP_FAULT_BUZZER_MAX_MS) {
+    pumpFaultBuzzerEnabled = false;
+    pumpFaultBuzzerActive = false;
+    Serial.println("{\"type\":\"buzzer\",\"status\":\"PUMP_FAULT_TIMEOUT\"}");
+  }
 
   bool beepWindow = (millis() % BUZZER_CYCLE_MS) < BUZZER_ON_MS;
-  digitalWrite(BUZZER_PIN, (fireBuzzerActive || cropBuzzerActive) && beepWindow ? HIGH : LOW);
+  digitalWrite(BUZZER_PIN, (fireBuzzerActive || cropBuzzerActive || pumpFaultBuzzerActive) && beepWindow ? HIGH : LOW);
 
   // Hardware-side timeout
   if (pumpRunning) {
@@ -347,6 +358,9 @@ void loop() {
           autoWateringEnabled = false;
           autoDryThreshold = -1;
           awaitingWaterResponse = false;
+          pumpFaultBuzzerEnabled = true;
+          pumpFaultBuzzerStartedAt = millis();
+          Serial.println("{\"type\":\"buzzer\",\"status\":\"PUMP_FAULT_ALERT\"}");
           printAutoStatus("PUMP_MAY_NOT_BE_WORKING");
         }
       } else if (moistureValue < autoDryThreshold - (int)MOISTURE_HYSTERESIS) {

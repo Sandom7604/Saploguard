@@ -413,7 +413,7 @@
     const prediction = state.wateringPrediction;
     if (!prediction) return;
 
-    let depletionText = `Learning · ${prediction.samples} calibrated readings`;
+    let depletionText = `Learning · ${prediction.samples} calibrated 15-minute bins`;
     if (prediction.status === "ready") {
       depletionText = `${prediction.depletion_rate}%/hour · factor ${prediction.water_factor}×`;
     }
@@ -438,9 +438,9 @@
 
     const plant = getActivePlant();
     const hasPlant = Boolean(plant);
-    let learningMessage = `Learning · ${prediction.samples} calibrated readings`;
+    let learningMessage = `Learning · ${prediction.samples} calibrated 15-minute bins`;
     if (prediction.status === "ready") {
-      learningMessage = `Estimate uses ${prediction.samples} calibrated readings.`;
+      learningMessage = `Estimate uses ${prediction.samples} calibrated 15-minute bins since the last watering event.`;
     }
     if (prediction.temperature_out_of_range) {
       learningMessage += " Temperature is outside the set range; the target is clamped.";
@@ -1321,10 +1321,14 @@
     if (!PGApi.connected() || state.page !== "watering") return;
     const data = await PGApi.hardware();
     const previousAutoStatus = state.hardware?.auto_status;
+    const previousBuzzerStatus = state.hardware?.buzzer_status;
     state.hardware = data.state || {};
     const hardwareState = state.hardware;
     if (hardwareState.auto_status === "PUMP_MAY_NOT_BE_WORKING" && previousAutoStatus !== hardwareState.auto_status) {
       toast("Moisture stayed dry after three hourly retries. Check the pump and water path.", "error", "Pump may not be working");
+    }
+    if (hardwareState.buzzer_status === "PUMP_FAULT_ALERT" && previousBuzzerStatus !== hardwareState.buzzer_status) {
+      toast("Auto-watering stopped after repeated attempts without a moisture response. Check the pump, tubing, reservoir, and probe.", "error", "Pump may not be working");
     }
     const pumpIsReady =
       hardwareState.arduino_connected &&
@@ -1368,6 +1372,7 @@
       !hardwareState.auto_enabled
     );
     getElement("#auto-disable").disabled = !(hardwareState.arduino_connected && hardwareState.auto_enabled);
+    getElement("#silence-buzzer").disabled = !hardwareState.arduino_connected;
     getElement("#pump-ready-note").textContent = !hardwareState.arduino_connected
       ? "Start python main.py and confirm Arduino connection."
       : hardwareState.pump_connected !== true
@@ -1983,6 +1988,7 @@
       });
   });
   getElement("#auto-disable")?.addEventListener("click", () => doCommand("auto_off"));
+  getElement("#silence-buzzer")?.addEventListener("click", () => doCommand("buzzer_silence"));
 
   // PHYTOCARE and identification uploads
   filePreview(getElement("#scan-photo"), "#scan-preview", getElement("#run-scan"));

@@ -12,6 +12,7 @@ import io
 import json
 import os
 import uuid
+from statistics import median
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -181,21 +182,40 @@ def _moisture_percent_to_adc(percent, profile):
     return threshold
 
 
+def _timestamp_epoch(value):
+    try:
+        stamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        return stamp.timestamp()
+    except (ValueError, TypeError):
+        return None
+
+
 def _watering_prediction(plant_id, temperature=None, humidity=None):
     profile = _profile(plant_id)
-    rows = db.get_all_readings(limit=2000,plant_id=plant_id)
-    points = []
+    rows = db.get_all_readings(limit=20000,plant_id=plant_id)
+    water_events = db.get_watering_events(plant_id, limit=500)
+    water_times = [
+        stamp for event in water_events
+        if event.get("event_source") in {"manual", "automatic"}
+        and (stamp := _timestamp_epoch(event.get("timestamp"))) is not None
+    ]
+    last_water_time = max(water_times) if water_times else None
+    moisture_bins = {}
     for row in rows:
-        moisture = _moisture_percent(row.get("moisture"), profile)
+        raw = row.get("moisture")
+        stamp = _timestamp_epoch(row.get("timestamp"))
+        if raw is None or stamp is None or int(raw) >= 990:
+            continue
+        if last_water_time is not None and stamp <= last_water_time:
+            continue
+        moisture = _moisture_percent(raw, profile)
         if moisture is None:
             continue
-        try:
-            stamp = datetime.fromisoformat(str(row["timestamp"]).replace("Z", "+00:00"))
-            if stamp.tzinfo is None:
-                stamp = stamp.replace(tzinfo=timezone.utc)
-            points.append((stamp.timestamp(), moisture))
-        except (ValueError, TypeError):
-            continue
+        bucket = int(stamp // 900)  # 15-minute bins keep 2-second polling from dominating the fit.
+        moisture_bins.setdefault(bucket, []).append(moisture)
+    points = [(bucket * 900 + 450, median(values)) for bucket, values in sorted(moisture_bins.items())]
     base = float(profile.get("watering_threshold_percent") or 30)
     tmin = profile.get("watering_temp_min") if profile.get("watering_temp_min") is not None else profile.get("temperature_min")
     tmax = profile.get("watering_temp_max") if profile.get("watering_temp_max") is not None else profile.get("temperature_max")
@@ -248,12 +268,12 @@ def _watering_prediction(plant_id, temperature=None, humidity=None):
                 "applied_threshold_percent":round(base,1), "water_factor":round(factor,2),
                 "current_moisture_percent":round(points[-1][1],1), "mae_percent_points":None if mae is None else round(mae,2), "persistence_mae_percent_points":None if persistence_mae is None else round(persistence_mae,2), "baseline_improvement_percent":None if baseline_improvement is None else round(baseline_improvement,1), "validation_samples":len(validation_errors), "temperature":temperature,
                 "bounded_temperature":clamped_temp, "temperature_out_of_range":bool(temperature is not None and ((tmin is not None and temperature<float(tmin)) or (tmax is not None and temperature>float(tmax)))), "humidity":humidity,
-                "message":"Estimate uses recent calibrated readings; watering remains subject to Arduino safeguards."}
+                "message":"Estimate uses 15-minute medians since the latest watering event; watering remains subject to Arduino safeguards."}
     return {"status":"learning", "samples":len(points), "depletion_rate":None, "hours_to_threshold":None,
             "suggested_threshold_percent":round(max(5,min(90,base)),1), "applied_threshold_percent":round(base,1),
             "water_factor":1.0, "current_moisture_percent":points[-1][1] if points else None, "mae_percent_points":None, "persistence_mae_percent_points":None, "baseline_improvement_percent":None, "validation_samples":0,
             "bounded_temperature":clamped_temp,"temperature_out_of_range":bool(temperature is not None and ((tmin is not None and temperature<float(tmin)) or (tmax is not None and temperature>float(tmax)))),
-            "temperature":temperature,"humidity":humidity,"message":"Collect at least four calibrated readings to estimate depletion."}
+            "temperature":temperature,"humidity":humidity,"message":"Collect at least four 15-minute calibrated bins after the latest watering event to estimate depletion."}
 
 
 
